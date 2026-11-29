@@ -151,9 +151,9 @@ Cloud utility node (OCI Always Free): exit node, DNS failover, dashboard, notifi
 | service | what it does (1 line) | how | port(s) + bind | why it exists | who depends on it | owner |
 |---|---|---|---|---|---|---|
 | homepage | Central homelab dashboard (host net) | container | `0.0.0.0:3001` (nft → tailnet) | single pane of glass over every host | owner | edu |
-| adguardhome | Filtering DNS + admin console | container | `100.115.253.109:53` + `127.0.0.1:53`, `0.0.0.0:3000` | network-wide ad-blocking DNS | all DNS clients; Homepage tile | edu |
+| adguardhome | Filtering DNS + admin console | container | `100.115.253.109:53` + `127.0.0.1:53`, `100.115.253.109:3000` (verified 2026-11-28) | network-wide ad-blocking DNS | all DNS clients; Homepage tile | edu |
 | uptime-kuma | Uptime monitoring + status pages (host net) | container | `0.0.0.0:3002` (nft → tailnet) | external HTTP/port probes + incident alerts | owner | edu |
-| changedetection | Web page change monitor | container (Compose) | `0.0.0.0:8082` | watch portals/notices/job boards | owner | edu |
+| changedetection | Web page change monitor | container (Compose) | `100.115.253.109:8082` (verified 2026-11-28) | watch portals/notices/job boards | owner | edu |
 | ntfy | Self-hosted push notification gateway | container | `100.115.253.109:8083` (tailnet only) | deliver systemd/backup/alert push to phones | Alertmanager (kavure); host webhooks | edu |
 | glances | Host telemetry agent | container | `100.115.253.109:61208` | at-a-glance host health | Homepage tile | edu |
 | watchtower | Image auto-updater | container | — | keep images current | — | edu |

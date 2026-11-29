@@ -1,6 +1,6 @@
 ---
 tags: [homelab, backup, config, docker, compose]
-pending: [HB-130, HB-133, HB-135, HB-136, HB-137]
+pending: [HB-130, HB-133, HB-135, HB-136, HB-142]
 ---
 
 # Canonical Configuration Backup — `config-backup`
@@ -55,6 +55,8 @@ Each Host (05:00) → /usr/local/bin/config-backup (systemd timer hl-config-back
 
 > **Root Privilege Guard (10/08/2026):** The script **must execute as root** (systemd timer runs as root). Unprivileged manual invocations abort immediately (`exit 1` without rsync or ntfy dispatch) — preventing false failure alerts. To run manually: `sudo /usr/local/bin/config-backup`.
 
+> **Dry run (HB-137, MNEMOCINE-OPS PR #39, installed on all five hosts 2026-11-28).** `sudo config-backup --dry-run` lists what a run would copy or delete (`rsync --dry-run --itemize-changes` plus the golden files). It writes no file and no health stamp, sends no notification, writes no journal entry and skips `POST_CMD`; any other argument exits 2 before anything runs. It still walks the NFS mirror and probes the resolvers, so treat it as load on a small host. Verified: `--check` PASS and `--bogus` exit 2 on each host; one dry run on `psicopompo` exited 0 with the health stamp and log unchanged and no journal entry. Rollback per host: `sudo cp -p /usr/local/bin/config-backup.prev-hl2 /usr/local/bin/config-backup`.
+
 | Health Stamp | `/srv/health/config-backup-{host}-last-ok` |
 | Health Stamp (git push, 19/10/2026) | `/srv/health/configs-git-push-last-ok` — touched on every successful run (including "no changes"); feeds `homelab_backup_last_ok_seconds{job="configs-git-push"}` → Grafana `BackupNotRun` (>26h). See the incident below |
 
@@ -76,7 +78,7 @@ Each Host (05:00) → /usr/local/bin/config-backup (systemd timer hl-config-back
 
 | Bound | `ybytu` | `kavure` |
 |---|---|---|
-| `BWLIMIT` (rsync, KiB/s) | 600 | 8000 |
+| `BWLIMIT` (rsync, KiB/s) | 600 | 2000 (8000 until 2026-11-28) |
 | `GUARD_RESOLVERS` (rsync stops after 2 failed probes, no retry, ntfy) | AdGuard + Pi-hole | AdGuard + Pi-hole |
 | Drop-in `hl-config-backup.service.d/20-limits.conf` (`CPUQuota`, `MemoryHigh`/`Max`, `TimeoutStartSec`) | 25 %, 96/192 MB, 40 min | 50 %, 384/768 MB, 30 min |
 | `KEEP_EXCLUDED` (not copied, mirrored copy **not** deleted) | **`uptime-kuma/kuma.snapshot` (temporary, see below)** | Valheim server files under `data/valheim/data/` (Steam app 896660, reinstalled by SteamCMD); `BepInEx` and `.staging` are still copied |
@@ -92,9 +94,55 @@ The consequence of the guard: if either resolver is down, the backup does not ru
 - **One current off-host copy exists:** `kuma.snapshot.zst` (made from the 04:45 UTC snapshot of 2026-11-27) is in the `ybytu` mirror; on `psicopompo` it decompressed and `PRAGMA quick_check` returned `ok` (50 monitors). The same file stays at the source path so the daily mirror run keeps it without resending it (size and modification time are identical on both sides, checked 2026-11-27, so rsync has nothing to resend; confirm after the next run). It is **not refreshed**. The mirror `.gitignore` keeps it out of GitHub (file above 95 MB).
 - **Bounded sqlite step tested, failed, not installed (2026-11-28 01:58 UTC, MNEMOCINE-OPS PR #38, draft).** The whole new script ran as a transient unit on throwaway paths: each heavy step with `CPUQuota=20%`, `MemoryHigh=64M`, `MemoryMax=160M` and 4 MB/s read and write (`io.max` confirmed on the host), and `.backup` inside one read transaction (without it, every Kuma write restarts a slow copy). Both resolvers were probed from `psicopompo`: 0 failed in the 90 s baseline, then one AdGuard probe failed 129 s after start, with about 452 MB of the copy written; the local probes on `ybytu` had not failed. The units were killed 18 s after the failure (the on-host watcher lagged behind its heartbeat queue), the test files removed, and 30 later rounds against both resolvers had 0 failures. The host already showed memory pressure before the test (`/proc/pressure/memory` `some avg60` about 13 to 24 %), so the cause is not isolated. The installed script and timer are unchanged.
 
+### `kavure` abort of 2026-11-28 and the lower rate (HB-130)
+
+**What the journals and Prometheus show (read 2026-11-28; times in UTC, 05:00 local = 08:00 UTC):**
+
+- The schedules overlap by design, but the overlap does not explain this failure. `ybytu` finished its run at
+  08:00:54 and `psicopompo` finished at 08:01:16; `kavure` lost its connections from about 08:01:49. The
+  `ybytu` load stayed below 4 in that window. The failed manual run on `kavure` of 11-27 04:21 local, with no
+  `ybytu` run at that time, shows the same signature (Swarm peers lost, `netcheck: UDP is blocked`).
+- `kavure` stalled itself: it was sending up to about 7.5 MB/s to the NAS (NFS inside the tailnet), then
+  load reached 30, memory pressure `full` reached 0.86 with about 5.6 GB available, `tailscaled` dropped
+  packets on `tailscale0`, one of its rebind steps took 69 s, and the NFS mount reported `not responding`.
+  The guard probes the resolvers from `kavure`, so "resolver down" was a symptom of this stall. The
+  `homelab_adguard_probe_ok` metric is also measured from `kavure`. The mechanism of the stall is **not
+  established**.
+- Most of that day's new data was probably the Valheim local backups (about 94 MB each, several per day;
+  inferred from file times, HB-136).
+
+**Change (2026-11-28 09:06 UTC):** `BWLIMIT` on `kavure` lowered from 8000 to **2000** KiB/s in
+`/etc/config-backup.conf`. Schedules are unchanged. Rollback:
+`sudo cp -p /etc/config-backup.conf.prev-hl1 /etc/config-backup.conf`.
+
+**Test run (09:08:55 to 09:12:43 UTC, the installed unit, guard active, plus a first-failure watcher on
+`kavure`):** success in 3 min 48 s, 110 probe rounds of both resolvers from `psicopompo` and 15 after the run
+with 0 failures, memory pressure 0, no lost peers; the health stamp is current and the 05:00 pre-update
+archive that the aborted run missed is in the mirror. The amount sent (roughly 400 MB, from interface
+counters) was smaller than a full day of changes, so **this does not reproduce the failing load**.
+
+**Acceptance still pending:** 7 days of successful timer runs with no resolver probe failure in the backup
+window, counted from the 2026-11-29 runs. The `ybytu` Uptime Kuma gap above is also still open (HB-135).
+
 ### `apt-daily` on `ybytu` (same day)
 
 `apt-daily.service` (`unattended-upgrade --download-only`, started 11:04:52 UTC) thrashed the host for more than 35 minutes and AdGuard failed most probes until it was stopped (about 11:45 UTC). It started during agent work on the host (a `daemon-reload` as trigger is not ruled out). Now installed from MNEMOCINE-OPS PRs #35/#36: `apt-daily.service.d/20-limits.conf` (CPU and memory bounds, 30 min timeout), timers `apt-daily` 14:00 UTC + 1 h and `apt-daily-upgrade` 16:00 UTC + 30 min (`20-window.conf`); `apt-daily-upgrade` keeps its existing `50-limits.conf` (HB-117/118). First bounded `apt-daily` run: 14:54 UTC, 57 s. Rollback: remove `20-limits.conf` and the two `20-window.conf`, then `daemon-reload`.
+
+## Incident: Agent Scratch in the Mirror (HB-142, psicopompo, opened 2026-11-29)
+
+Agent work directories under `/mnt/NVME_PCI/homelab` were copied into the mirror, so the GitHub push failed from 2026-11-27 and the Google Drive sync on 2026-11-28 (state below verified 2026-11-29, about 00:15 to 00:35).
+
+- **Mirror.** `.agents-work` is in `EXCLUDES` of `/etc/config-backup.conf` (previous file kept as `.bak-20261129-hb142`). A real run at 00:10 removed the mirrored copy (25373 files); the originals are in place and snapper `backup` snapshot 5315 holds the previous mirror. The mirror index and `origin/main` contain no `.agents-work` path. Keeping that removal or restoring the copy is an owner decision.
+- **Secret guard.** The only finding was a run report line that maps one environment variable name to another (no value). The source line was reworded. The 05:00 run copies it (a dry run lists it and no deletion); until then `stenio secrets-guard` on the mirror still reports it. A manual copy into the mirror was refused by the command gate and was not forced.
+- **GitHub.** The 05:55 push is expected to pass if no new finding appears before it; it was not started by hand. Its commit also records the ordinary replacement of built web assets.
+- **Google Drive.** 26818 files remain under the remote `.agents-work` path. With `--max-delete 5000`, each 06:30 run moves up to 5000 files to `gdrive:_deleted/<date>` and then exits with an error, with no health stamp. Estimate: runs of 11-29 to 12-03 fail and the run of 12-04 succeeds, if other deletions stay small. The limit was not changed.
+
+**Owner decision, 2026-11-29:** keep the removal of the mirrored copy, and let Google Drive drain by itself with the limit unchanged, on condition that it is documented and the whole backup flow keeps us safe.
+
+- **What protects the data meanwhile** (read 2026-11-29): `config-backup` last run 2026-11-28 succeeded; `restic-configs-backup` succeeded 2026-11-28 05:53; `agentic-ai-backup` succeeded 2026-11-28 05:20; snapper holds the `backup` timeline. The Drive script uses `rclone sync` with the default `--delete-after` (`rclone help flags`), so new and changed files are uploaded before the deletion step that stops at the limit; the 2026-11-28 run reported 20675 of 20675 transfers.
+- **Reboots:** the three timers are enabled with `Persistent=true`, so a run missed while the machine was off starts after boot; the progress is on Drive. Each skipped day moves the estimate by about one day.
+- **Blind spot until the drain ends:** the job reports failure and writes no health stamp every day. A failure is the expected one only if `/var/log/rclone-gdrive.log` shows no `ERROR` line other than `--max-delete threshold reached` and its summary lines. Anything else is a real fault. Command: `sudo rg ERROR /var/log/rclone-gdrive.log | rg -v 'max-delete|failed to delete|Cancelling sync|retries|not deleting' | tail`.
+- **Not tested:** no restore from restic or Drive was run for this incident.
 
 ## Sources by Host (Mirrored Assets)
 

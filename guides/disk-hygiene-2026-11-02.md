@@ -88,3 +88,5 @@ What `--apply` removed cannot be restored, but it is regenerable output (cache a
 
 `CARGO_TARGET_DIR` outside the vault is **not done**: `governance/stenio/target` is 23 GiB (excluded from Syncthing by `.stignore`, so it costs disk only). The engine hard-codes `target/release/stenio` (`governance/stenio/src/release_engine.rs:358,398`), so moving the directory needs an engine change first.
 
+**Other four hosts (verified 2026-11-28):** the 11-22 04:30 run on `kavure`, `kuaray`, `ybyra` and `ybytu` ended with `Result=success`. None sent a report, as designed: each logged `ntfy: not sent` (reclaimable below 5 GB and no mount under 15 % free; `kuaray` 4.4 GB, `ybytu` 4.2 GB). `psicopompo` 11-08 re-read: report sent. Next run 2026-11-29 04:30 on all five.
+

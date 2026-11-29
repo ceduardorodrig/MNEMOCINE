@@ -126,31 +126,31 @@ Tailscale's **default ACL** applies `action: check` when connecting to **one's o
 > keeps working. The three tag rules and the reason rule 3 exists are documented in
 > [`../guides/tailnet-tagging.md`](../guides/tailnet-tagging.md) §4.
 
-### SSH hardening — OpenSSH sem senha (2026-10-13)
+### SSH hardening — passwordless OpenSSH (2026-10-13)
 
-**O que foi encontrado:** `kavure` e `kuaray` tinham **`PasswordAuthentication yes`** (efetivo) no
-OpenSSH. Como a tailnet é *allow-all*, **qualquer device da tailnet** (inclusive os 5 dispositivos de
-terceiros da família) podia forçar-bruta esses usuários — e a LAN também (as duas não têm firewall).
+**What was found:** `kavure` and `kuaray` had **`PasswordAuthentication yes`** (effective) in
+OpenSSH. Since the tailnet is *allow-all*, **any tailnet device** (including the 5 third-party
+family devices) could brute-force those users — and so could the LAN (neither has a firewall).
 
-**O que foi feito:** drop-in `/etc/ssh/sshd_config.d/00-homelab.conf` com
-`PasswordAuthentication no` + `KbdInteractiveAuthentication no` em **kavure** e **kuaray**.
-O `00-` ordena **antes** do `50-cloud-init.conf` (que diz `yes`) e o `sshd_config` usa o **primeiro**
-valor que obtém — por isso o drop-in vence.
+**What was done:** drop-in `/etc/ssh/sshd_config.d/00-homelab.conf` with
+`PasswordAuthentication no` + `KbdInteractiveAuthentication no` on **kavure** and **kuaray**.
+The `00-` sorts **before** `50-cloud-init.conf` (which says `yes`) and `sshd_config` uses the **first**
+value it obtains — which is why the drop-in wins.
 
-**Verificado:** `sshd -T` → `passwordauthentication no`; teste pela **LAN** → `Permission denied (publickey)`
-(o servidor deixou de oferecer o método `password`). Rollback: apagar o drop-in + `systemctl reload ssh`.
+**Verified:** `sshd -T` → `passwordauthentication no`; test over the **LAN** → `Permission denied (publickey)`
+(the server stopped offering the `password` method). Rollback: delete the drop-in + `systemctl reload ssh`.
 
-**⚠️ E uma clareza importante que isso revelou:** o `:22` **via tailnet** nestes hosts é servido pela
-**Tailscale SSH** (`RunSSH: true`; o cliente autentica pela identidade da tailnet — `Authenticated …
-using "none"`), **não** pelo OpenSSH. Logo:
-- **fechar a senha do OpenSSH foi seguro** — nada usava aquele caminho (o acesso do dono é Tailscale SSH);
-- o **OpenSSH só serve a LAN**, e é ali que a senha importava;
-- as chaves em `authorized_keys` (`edu@psicopompo` na kuaray/kavure, `kavure` no psicopompo) **não
-  autenticam** a chave atual (`id_ed25519`) → são **vestigiais** (candidatas a limpeza).
+**⚠️ And an important clarification this revealed:** `:22` **over the tailnet** on these hosts is served by
+**Tailscale SSH** (`RunSSH: true`; the client authenticates with the tailnet identity — `Authenticated …
+using "none"`), **not** by OpenSSH. Therefore:
+- **closing the OpenSSH password was safe** — nothing used that path (the owner's access is Tailscale SSH);
+- **OpenSSH only serves the LAN**, and that is where the password mattered;
+- the keys in `authorized_keys` (`edu@psicopompo` on kuaray/kavure, `kavure` on psicopompo) **do not
+  authenticate** the current key (`id_ed25519`) → they are **vestigial** (candidates for cleanup).
 
-**psicopompo:** **não tem sshd do OpenSSH servindo TCP** (serviço `inactive`, **sem host keys**, nada
-em `:22`) — o `:22` dele é **100% Tailscale SSH**. O drop-in foi deixado como *baseline defensiva*
-(se o sshd algum dia subir, nasce sem senha). **Não havia senha a fechar ali.**
+**psicopompo:** **has no OpenSSH sshd serving TCP** (service `inactive`, **no host keys**, nothing
+on `:22`) — its `:22` is **100% Tailscale SSH**. The drop-in was left as a *defensive baseline*
+(if sshd ever comes up, it starts passwordless). **There was no password to close there.**
 
 **Rationale for `autogroup:self` over `tag:server` (updated 2026-10-13):** the untagged
 `autogroup:self` rule is what gives each **user** SSH to **their own** (untagged) devices, and it is

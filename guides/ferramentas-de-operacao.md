@@ -74,6 +74,21 @@ Three distinct governance layers prevent regressions:
 
 > **How `--tools` Operates:** Cross-references `/usr/local/bin` across cluster nodes against the manifest declared in `install-homelab-tools.sh`. Because the engine reads the installer script dynamically at runtime, the audit and installation targets never diverge.
 
+## Install Failure Semantics (HB-140, 2026-11-28)
+
+The remote branch of `install_one` used to end with `rm -f` inside the ssh script: the exit status of the cleanup (0) was what `ssh` returned, so a failed `sudo install` was reported as **✅ success** and the previous binary was overwritten with no copy kept. `scp` failures were hidden by `2>/dev/null || true` as well.
+
+Rules now enforced by `provisioning/tests/install-homelab-tools-install-test.sh` (15 cases, synthetic ssh/scp/sudo, no host contacted; red on the old script and on a mutant that restores only the masking block):
+
+| Rule | Why |
+|---|---|
+| The remote script runs with `set -e` and cleans its transfer files from a `trap … EXIT` | The install status, not the cleanup, is what `ssh` returns |
+| `scp` failure aborts the run and names the host | A missing payload used to fall through to "success" |
+| Local and remote installs keep the replaced file as `<tool>.prev` | Rollback without a rebuild: `cp -p <tool>.prev <tool>` |
+| `HL_BIN_DIR` moves the local install target, not only the `--check` source | Makes the local path testable |
+
+Proof: `PASS tests=15 failed=0` on the fixed tree, `FAIL tests=15 failed=3` on the masking mutant and `FAIL tests=15 failed=10` on the old script. The class (an ssh/remote script whose last command hides an earlier failure) still needs the engine rule `GB-461`.
+
 ## Documented Systemd Traps
 
 Encountered and recorded to prevent silent failure recurrences:

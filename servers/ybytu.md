@@ -140,7 +140,58 @@ Between 06:54Z and 21:53Z the host stayed powered, stayed up on the wire, and be
 
 **State verified 2026-11-26 (HB-117).** Rebooted 2026-11-19 00:12 UTC; load 0.6, zram 357–445 MiB of 952 MiB, no process in `D`. In place: the `apt-daily-upgrade` limits drop-in and `mem_limit` on the compose containers. `apt-daily-upgrade.timer` (06:00 + up to 60 min) and `hl-uptime-kuma-backup.timer` (04:45) are active again; the snapshot took 3 to 27 min between 11-22 and 11-26 while `kuma.db` grew to 521 MB. `vm.swappiness` is set to 60. `ntfy` and `uptime-kuma` still run here and no dead-man's switch exists. Over the previous 7 days Prometheus saw `node_load1 > 8` for 65 min. `changedetection` has been `Exited (137)` since 2026-11-22 08:08 UTC (cause not established; `OOMKilled=false`). `/var/run/reboot-required` is present.
 
+**Kuma snapshot timer disabled 2026-11-28 (owner approved, HB-117 and HB-135).** `systemctl disable --now hl-uptime-kuma-backup.timer`; read back `disabled` and `inactive`. The 2026-11-28 04:45 UTC run had succeeded (04:45:08 to 04:47:00) and `config-backup` at 08:00 UTC finished `OK ybytu` in 53 s. No fresh Uptime Kuma snapshot is taken on this host while the timer is off; the existing files were not touched. Rollback: `sudo systemctl enable --now hl-uptime-kuma-backup.timer`. Where this section says above that the timer is active, that was the state on 2026-11-26.
+
+**Load alert added 2026-11-28 (HB-117, decision 2).** Prometheus on `kavure` now has `SmallHostLoadHigh` (`node_load1 > 8` for 10 min, this host only); details and rollback in [`../services/monitoring.md`](../services/monitoring.md). It is delivered through `ntfy` on this host, so it does not replace the external dead-man's switch. Still not done: `vm.swappiness` below 60 (value 60 read 2026-11-28), moving `ntfy` off this host, the dead-man's switch.
+
 **`changedetection` restarted 2026-11-27 (owner approved).** Probable cause of the 11-22 exit: an autoheal restart was aborted while the VM was under memory pressure (the stop took longer than the request timeout), and an API stop is not revived by `unless-stopped`; inference from the dockerd journal, autoheal's own log is gone. Started with `docker start changedetection`; `:8082` answered HTTP 200 (rollback `docker stop changedetection`). It can recur: longer health-check and autoheal timeouts and an alert for exited containers are not in place.
+
+## Failed session scopes (HB-138, 2026-11-28)
+
+**Cause (journal, 2026-11-28 07:33 UTC, systemd 255):** a short non-interactive SSH command arrives while the
+`ubuntu` user manager is not running. The new session scope is ordered after `user@1001.service`, which took
+about 2.5 s to start; the command had already exited, so systemd logged `PID ... vanished before we could move
+it to target cgroup`, `No PIDs left to attach to the scope's control group, refusing` and marked the scope
+`Failed with result 'resources'`. A failed unit stays listed until it is reset. 128 such lines were counted
+from 2026-11-26 00:00 UTC; 302 failed units on 2026-11-28 11:52 UTC, all session scopes.
+
+**Fix (2026-11-28 ~11:53 UTC):** `sudo loginctl enable-linger ubuntu` keeps the user manager running
+([loginctl(1)](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html)); it used about 2 MB at
+start. Then `sudo systemctl reset-failed 'session-*.scope'` cleared the state (journal untouched). Checked: 8
+short SSH commands added no failed unit; the failed list was empty afterwards. **Acceptance pending:** no
+failed session scope 24 hours later. Rollback: `sudo loginctl disable-linger ubuntu`. Interim check
+2026-11-28 12:07 UTC: `Linger=yes`, no failed unit.
+
+## Recurrence 2026-11-28: scheduled upgrade starved the VM (HB-117)
+
+**What happened.** `apt-daily-upgrade.timer` fired at 16:25:02 UTC, inside its configured window (drop-in
+`20-window.conf`, 16:00 + up to 30 min, HB-130). `node_load1` went from 1.4 to 14 within five minutes and stayed
+between 14 and 20; disk reads went from about 15 to 50 MB/s, free swap from about 335 to 95-210 MiB, I/O pressure
+(`some`) was 99 % and queries to AdGuard here timed out intermittently. The only package (`python3-jwt`) was
+installed by 16:40:03 (`All upgrades installed`), but the unit was still `activating` at 17:05 with the main
+process in `D` state. The unit's own memory limit was not reached (`memory.events`: `high 0`, `oom 0`) while its
+I/O pressure `full` was about 77 %: the limits drop-in bounds the unit but did not protect the host. No leftover
+agent process, `journalctl` scan or backup run was found; the Kuma snapshot timer was still disabled.
+
+**Mitigation (17:05:29 UTC).** `systemctl stop --no-block apt-daily-upgrade.service apt-daily.service`, with no
+`dpkg` process running. Load 9.6 after 15 s, 2.5 at 17:07:38 and 1.2 at 17:08:40 UTC; `dpkg --audit` returned
+nothing; all containers read `healthy` at 17:09 (several were `unhealthy` during the stall). The other resolver
+answered every query of the verification run in 1-3 ms and the one sent at the start of the diagnosis. No reboot,
+no container restart, nothing deleted. Rollback: `sudo systemctl start apt-daily-upgrade.service` (the timer was
+not touched and fires again on 2026-11-29 in the same window). `apt-daily.service` reads `failed`; it was already
+listed as failed earlier in the day.
+
+**Still open.** The next scheduled run can repeat this. Even before the upgrade the VM showed about 1,100 major
+page faults per second, so the memory margin is the underlying limit. Options, none applied: move `ntfy` and
+`uptime-kuma` off this host; run upgrades only in an attended window (disable the timer); add `RuntimeMaxSec=` to
+the upgrade unit only after checking how it behaves in the middle of a `dpkg` run.
+
+## Do not scan the whole journal on this host
+
+On 2026-11-28 from about 09:13 to 09:21 UTC, unbounded `journalctl | rg` scans run by an agent starved this
+VM (load about 19, I/O pressure about 97 %, one AdGuard query from `psicopompo` timed out). It recovered by
+09:24 after the processes were killed. Always bound a query with `--since` of minutes or `-n`, add a unit
+filter, and run one at a time.
 
 ## Backup & Storage Mounts
 

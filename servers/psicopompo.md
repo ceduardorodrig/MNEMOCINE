@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, psicopompo, gaming, docker, storage, power, gpu, nvidia, rebar]
-pending: [HB-121]
+pending: [HB-121, HB-139]
 ---
 
 # psicopompo

@@ -2,90 +2,90 @@
 tags: [homelab, network, checklist, tutorial, guide]
 ---
 
-# 📦 Plano Operacional de Mudança & Adaptação de Roteador — Mnemocine
+# 📦 Relocation & Router Adaptation Operating Plan — Mnemocine
 
-Guia mestre para realocação física do homelab em uma nova residência e adaptação de roteadores (do roteador da operadora ao roteador dedicado definitivo), garantindo **operação 100% plug-and-play**, **zero reconfiguração nos servidores** e **preservação total do isolamento Zero Trust**.
-
----
-
-## 1. O Princípio de Ouro: "Adapte o Roteador ao Homelab, Nunca o Homelab ao Roteador"
-
-No Mnemocine, regras de firewall no kernel (`ufw`), daemons de Wake-on-LAN (`hl-wol-relay`), descoberta local de streaming (`Punktfunk`) e sincronização peer-to-peer (`Syncthing`) dependem da sub-rede local física **`192.168.3.0/24`** e de IPs fixos específicos.
-
-Se você tentar mudar o homelab para caber na sub-rede arbitrária que o modem da operadora traz por padrão (como `192.168.1.1` ou `192.168.0.1`), você precisará reescrever regras de firewall em 4 máquinas, reconfigurar scripts de WoL, ajustar configs de containers e re-parear dezenas de dispositivos inteligentes.
-
-**A Solução Plug & Play (5 minutos de configuração no roteador):**
-Configure o roteador da nova residência para assumir o IP **`192.168.3.1`**, cadastre as 4 reservas DHCP dos servidores e mantenha o mesmo SSID/senha do Wi-Fi. No instante em que os cabos de rede forem plugados no switch gigabit, **tudo funcionará no primeiro segundo, sem tocar em uma única linha de código nos servidores**.
+Master guide for physically relocating the homelab to a new residence and adapting routers (from the ISP router to the final dedicated router), guaranteeing **100% plug-and-play operation**, **zero reconfiguration on the servers** and **full preservation of Zero Trust isolation**.
 
 ---
 
-## 2. Matriz Canônica de Reservas DHCP (Tabela de MACs)
+## 1. The Golden Rule: "Adapt the Router to the Homelab, Never the Homelab to the Router"
 
-Cadastre estas reservas estáticas (DHCP Reservation / Static Leases) na interface de gerenciamento do roteador:
+In Mnemocine, kernel firewall rules (`ufw`), Wake-on-LAN daemons (`hl-wol-relay`), local streaming discovery (`Punktfunk`) and peer-to-peer synchronisation (`Syncthing`) depend on the physical local subnet **`192.168.3.0/24`** and on specific fixed IPs.
 
-| Host | Interface Física | Endereço MAC | IP LAN Obrigatório | Papel Crítico na LAN |
+If you try to change the homelab to fit the arbitrary subnet that the ISP modem ships with by default (such as `192.168.1.1` or `192.168.0.1`), you will have to rewrite firewall rules on 4 machines, reconfigure WoL scripts, adjust container configs and re-pair dozens of smart devices.
+
+**The Plug & Play Solution (5 minutes of router configuration):**
+Configure the router of the new residence to take the IP **`192.168.3.1`**, register the 4 server DHCP reservations and keep the same Wi-Fi SSID/password. The moment the network cables are plugged into the gigabit switch, **everything will work from the first second, without touching a single line of code on the servers**.
+
+---
+
+## 2. Canonical DHCP Reservation Matrix (MAC Table)
+
+Register these static reservations (DHCP Reservation / Static Leases) in the router management interface:
+
+| Host | Physical Interface | MAC Address | Required LAN IP | Critical LAN Role |
 |---|---|---|---|---|
-| **`kururu`** | `mlan0` (Wi-Fi) | `24:f5:aa:7c:e3:1e` | **`192.168.3.55`** | Sentinela WoL 24/7 com bateria (dispara e recebe WoL) |
+| **`kururu`** | `mlan0` (Wi-Fi) | `24:f5:aa:7c:e3:1e` | **`192.168.3.55`** | 24/7 battery-backed WoL sentinel (sends and receives WoL) |
 | **`kavure`** | `enp1s0` (Ethernet) | `d0:94:66:ad:f3:c4` | **`192.168.3.41`** | Swarm Leader, Home Assistant, Pi-hole, WoL peer |
-| **`psicopompo`** | `eno1` (Ethernet) | `d0:94:66:de:8b:58` | **`192.168.3.100`** | Workstation, NAS central NFS, GPU worker, WoL peer |
-| **`kuaray`** | `enp7s0` (Ethernet) | `a4:1f:72:fb:9a:36` | **`192.168.3.200`** | Standby mirror, suíte multimídia *arr, P2P |
+| **`psicopompo`** | `eno1` (Ethernet) | `d0:94:66:de:8b:58` | **`192.168.3.100`** | Workstation, central NFS NAS, GPU worker, WoL peer |
+| **`kuaray`** | `enp7s0` (Ethernet) | `a4:1f:72:fb:9a:36` | **`192.168.3.200`** | Standby mirror, *arr multimedia suite, P2P |
 
 > [!IMPORTANT]
-> **Sub-rede da LAN:** `192.168.3.0/24`  
-> **IP do Roteador (Gateway):** `192.168.3.1`  
-> **Máscara de Sub-rede:** `255.255.255.0`  
-> **Pool Dinâmico DHCP:** `192.168.3.101` até `192.168.3.199` (deixa a faixa 2–99 e 200–254 para IPs estáticos de infraestrutura).
+> **LAN subnet:** `192.168.3.0/24`  
+> **Router IP (Gateway):** `192.168.3.1`  
+> **Subnet mask:** `255.255.255.0`  
+> **Dynamic DHCP pool:** `192.168.3.101` to `192.168.3.199` (leaves ranges 2–99 and 200–254 for static infrastructure IPs).
 
 ---
 
-## 3. Fase 1: Chegada na Casa Nova (Roteador da Operadora)
+## 3. Phase 1: Arrival at the New House (ISP Router)
 
-Ao instalar a nova internet, o técnico deixará um modem/roteador Wi-Fi padrão da operadora (Vivo, Claro, Oi, etc.). Siga este checklist imediato:
+When the new internet is installed, the technician will leave a standard ISP Wi-Fi modem/router (Vivo, Claro, Oi, etc.). Follow this checklist immediately:
 
-### Passo 1 — Acessar o Roteador da Operadora
-1. Conecte um notebook ou celular na Wi-Fi/porta LAN do roteador novo.
-2. Acesse o IP padrão de fábrica (geralmente `192.168.1.1` ou `192.168.0.1`) com usuário/senha da etiqueta do aparelho.
+### Step 1 — Access the ISP Router
+1. Connect a laptop or phone to the Wi-Fi/LAN port of the new router.
+2. Open the factory default IP (usually `192.168.1.1` or `192.168.0.1`) with the user/password on the device label.
 
-### Passo 2 — Alterar o Endereçamento LAN
-1. Vá em **Rede Local (LAN / DHCP Server)**.
-2. Altere o **IP do Roteador / Gateway** para: `192.168.3.1`.
-3. Altere a **Máscara**: `255.255.255.0`.
-4. Configure a faixa do servidor DHCP: início em `192.168.3.101` e fim em `192.168.3.199`.
-5. Salve as alterações. (O roteador irá reiniciar o DHCP; desconecte e reconecte seu dispositivo para pegar um IP `192.168.3.x`).
+### Step 2 — Change the LAN Addressing
+1. Go to **Local Network (LAN / DHCP Server)**.
+2. Change the **Router / Gateway IP** to: `192.168.3.1`.
+3. Change the **Mask**: `255.255.255.0`.
+4. Configure the DHCP server range: start at `192.168.3.101` and end at `192.168.3.199`.
+5. Save the changes. (The router will restart DHCP; disconnect and reconnect your device to get a `192.168.3.x` IP).
 
-### Passo 3 — Cadastrar as 4 Reservas Estáticas
-1. Acesse o novo painel em `http://192.168.3.1`.
-2. Vá em **DHCP Static Lease / Reserva de Endereço IP**.
-3. Adicione os 4 itens da **Tabela de MACs da Seção 2**.
+### Step 3 — Register the 4 Static Reservations
+1. Open the new panel at `http://192.168.3.1`.
+2. Go to **DHCP Static Lease / IP Address Reservation**.
+3. Add the 4 entries from the **MAC Table in Section 2**.
 
-### Passo 4 — Configuração da Rede Wi-Fi (Preservação de IoT & Estratégia de Senhas)
-1. **Preservação Inicial Instantânea:**
-   * Configure o **SSID (Nome da Rede)** exatamente com o **mesmo nome** usado na casa anterior.
-   * Configure a **Senha** exatamente com a **mesma senha** WPA2/WPA3 anterior (mesmo que seja simples).
-   * *Resultado:* Lâmpadas inteligentes (Tuya/SmartLife), sensores ESP32, tablets, consoles e celulares reconectarão automaticamente sem necessidade de resetar nada.
-2. **Mitigação de Senha Fraca sem Dor de Cabeça (Estratégia de Dois SSIDs):**
-   * *O dilema:* Em chácaras/áreas rurais, senha de Wi-Fi fraca não sofre ameaça física de proximidade; em áreas urbanas ou condomínios, ela é um vetor de risco. Porém, trocar a senha do Wi-Fi obrigaria a subir em escadas e re-parear dezenas de lâmpadas Tuya/Sonoff uma por uma.
-   * *A solução (Dois SSIDs):*
-     * **SSID 1 — `MinhaRede-IoT` (2.4 GHz exclusivo):** Mantém o nome e a senha antiga/fraca. Exclusivo para lâmpadas, tomadas e sensores. Com **Client Isolation (Isolamento de Clientes)** ativado no roteador, esses aparelhos não conseguem conversar com computadores pessoais ou com o Homelab (apenas com a nuvem/Home Assistant).
-     * **SSID 2 — `MinhaRede` (5 GHz / 6 GHz):** Senha ultra-forte (WPA3 / frase longa). Exclusivo para celulares, notebooks e computadores da casa. Como humanos só digitam a senha uma vez (ou escaneiam QR Code), você ganha segurança máxima sem precisar tocar em uma única lâmpada.
+### Step 4 — Wi-Fi Network Configuration (IoT Preservation & Password Strategy)
+1. **Instant Initial Preservation:**
+   * Set the **SSID (Network Name)** to exactly the **same name** used in the previous house.
+   * Set the **Password** to exactly the **same previous** WPA2/WPA3 password (even if it is simple).
+   * *Result:* Smart bulbs (Tuya/SmartLife), ESP32 sensors, tablets, consoles and phones will reconnect automatically without anything having to be reset.
+2. **Painless Weak Password Mitigation (Two-SSID Strategy):**
+   * *The dilemma:* On small farms/rural areas, a weak Wi-Fi password faces no physical proximity threat; in urban areas or gated communities it is a risk vector. However, changing the Wi-Fi password would force you to climb ladders and re-pair dozens of Tuya/Sonoff bulbs one by one.
+   * *The solution (Two SSIDs):*
+     * **SSID 1 — `MinhaRede-IoT` (2.4 GHz only):** Keeps the old/weak name and password. Exclusively for bulbs, plugs and sensors. With **Client Isolation** enabled on the router, these devices cannot talk to personal computers or to the Homelab (only to the cloud/Home Assistant).
+     * **SSID 2 — `MinhaRede` (5 GHz / 6 GHz):** Ultra-strong password (WPA3 / long passphrase). Exclusively for phones, laptops and household computers. Since humans type the password only once (or scan a QR Code), you get maximum security without touching a single bulb.
 
-### Passo 5 — Blindagem de Segurança Obrigatória no Modem da Operadora
-1. **Desativar UPnP (Universal Plug and Play):** Vá em *Avançado / Segurança / UPnP* e marque **Disabled (Desativado)**. Isso impede que aplicativos na rede peçam abertura de portas na WAN sem você saber.
-2. **Desativar DMZ:** Certifique-se de que a opção **DMZ** está **Desativada** (campo em branco).
-3. **Port Forwarding:** Certifique-se de que **não há nenhuma porta encaminhada**.
+### Step 5 — Mandatory Security Hardening on the ISP Modem
+1. **Disable UPnP (Universal Plug and Play):** Go to *Advanced / Security / UPnP* and select **Disabled**. This prevents applications on the network from requesting WAN port openings without your knowledge.
+2. **Disable DMZ:** Make sure the **DMZ** option is **Disabled** (blank field).
+3. **Port Forwarding:** Make sure there is **no forwarded port**.
 
-### Passo 6 — Conectar a Infraestrutura Física
-1. Conecte um cabo de rede Cat6 saindo de uma porta LAN do roteador da operadora para a porta 1 do seu **Switch Gigabit**.
-2. Conecte `psicopompo`, `kavure` e `kuaray` nas portas restantes do Switch.
-3. Ligue as máquinas. Elas receberão exatamente os mesmos IPs locais e a malha Tailscale subirá automaticamente.
+### Step 6 — Connect the Physical Infrastructure
+1. Connect a Cat6 network cable from a LAN port of the ISP router to port 1 of your **Gigabit Switch**.
+2. Connect `psicopompo`, `kavure` and `kuaray` to the remaining switch ports.
+3. Power on the machines. They will receive exactly the same local IPs and the Tailscale mesh will come up automatically.
 
 ---
 
-## 4. Fase 2: Evolução para Roteador Próprio Dedicado (Fase Definitiva)
+## 4. Phase 2: Moving to Your Own Dedicated Router (Final Phase)
 
-Quando você for adquirir o roteador definitivo para assumir o controle total da borda:
+When you acquire the final router to take full control of the edge:
 
-### Arquitetura Alvo
+### Target Architecture
 
 ```text
                [Fibra Óptica / WAN Externa]
@@ -109,41 +109,41 @@ Quando você for adquirir o roteador definitivo para assumir o controle total da
    - kururu     (192.168.3.55)
 ```
 
-### 1. Recomendações de Hardware para o Roteador
-* **Opção A — Mini PC x86 com OPNsense / pfSense (Recomendado para Homelabbers):**
-  * Mini PC Intel N100 ou N305 com 2 a 4 portas Ethernet 2.5 GbE (Intel i226-V), 8–16 GB RAM e NVMe.
-  * *Vantagens:* Sistema operacional de nível corporativo, firewall stateful de ponta, IDS/IPS nativo (Suricata), WireGuard/Tailscale nativo, controle fino de DNS e zero limitações de software.
-* **Opção B — Appliance Dedicado Gerenciado (UniFi Cloud Gateway Ultra / Express):**
-  * *Vantagens:* Interface gráfica integrada, topologia visual de clientes, excelente suporte a VLANs e fácil gerenciamento pelo celular.
-* **Opção C — Roteador Comercial com OpenWrt (Ex: GL.iNet Flint 2 / GL-MT6000 ou TP-Link com OpenWrt):**
-  * *Vantagens:* Custo-benefício, Wi-Fi 6 integrado potente, kernel Linux aberto.
+### 1. Router Hardware Recommendations
+* **Option A — x86 Mini PC with OPNsense / pfSense (Recommended for Homelabbers):**
+  * Intel N100 or N305 Mini PC with 2 to 4 2.5 GbE Ethernet ports (Intel i226-V), 8–16 GB RAM and NVMe.
+  * *Advantages:* Enterprise-grade operating system, top-tier stateful firewall, native IDS/IPS (Suricata), native WireGuard/Tailscale, fine-grained DNS control and zero software limitations.
+* **Option B — Managed Dedicated Appliance (UniFi Cloud Gateway Ultra / Express):**
+  * *Advantages:* Integrated graphical interface, visual client topology, excellent VLAN support and easy management from the phone.
+* **Option C — Commercial Router with OpenWrt (e.g. GL.iNet Flint 2 / GL-MT6000 or TP-Link with OpenWrt):**
+  * *Advantages:* Cost-benefit, powerful integrated Wi-Fi 6, open Linux kernel.
 
-### 2. Configuração do Modem da Operadora
-1. Solicite ou configure o modem da operadora em **Modo Bridge** (Ponte).
-2. O modem desativa o roteamento e Wi-Fi interno, tornando-se apenas um conversor de mídia (ONT).
-3. Conecte o cabo da porta LAN 1 do modem da operadora na porta **WAN** do seu roteador dedicado.
-4. No roteador próprio, configure a conexão WAN (via **PPPoE** com login da operadora ou **DHCP Client**, dependendo do provedor).
+### 2. ISP Modem Configuration
+1. Request or configure the ISP modem in **Bridge Mode**.
+2. The modem disables routing and internal Wi-Fi, becoming only a media converter (ONT).
+3. Connect the cable from LAN port 1 of the ISP modem to the **WAN** port of your dedicated router.
+4. On your own router, configure the WAN connection (via **PPPoE** with the ISP login or **DHCP Client**, depending on the provider).
 
-### 3. Configuração do Roteador Próprio
-1. Configure a interface LAN com IP **`192.168.3.1/24`**.
-2. Transporte a tabela de reservas DHCP da Seção 2 para o novo roteador.
-3. Configure o **DNS Local**: Aponte o DNS primário do DHCP para o **Pi-hole no Kavure (`100.124.146.77` ou `192.168.3.41`)** e secundário para o **AdGuard no Ybytu (`100.115.253.109`)**.
-4. Ative **IPv6 nativo** via DHCPv6 Prefix Delegation (`/56` ou `/64`).
+### 3. Own Router Configuration
+1. Configure the LAN interface with IP **`192.168.3.1/24`**.
+2. Carry the DHCP reservation table from Section 2 over to the new router.
+3. Configure **Local DNS**: point the primary DHCP DNS to the **Pi-hole on Kavure (`100.124.146.77` or `192.168.3.41`)** and the secondary to **AdGuard on Ybytu (`100.115.253.109`)**.
+4. Enable **native IPv6** via DHCPv6 Prefix Delegation (`/56` or `/64`).
 
-### 4. Segmentação em VLANs (Próximo Nível de Segurança)
-Com o roteador próprio, você poderá segregar a rede física em zonas:
+### 4. VLAN Segmentation (Next Security Level)
+With your own router, you can segregate the physical network into zones:
 
-* **VLAN 10 (Homelab / Gestão):** `192.168.3.0/24` — Servidores cabeados (`psicopompo`, `kavure`, `kuaray`). Acesso total.
-* **VLAN 20 (IoT / Smart Home):** `192.168.20.0/24` — Lâmpadas, tomadas Tuya, sensores.
-  * *Regra de Firewall:* Os dispositivos IoT só podem falar com a internet e com a porta do Home Assistant no Kavure (`8123/tcp`), mas **não podem escanear nem acessar o Psicopompo ou os outros servidores**.
-* **VLAN 30 (Família & Dispositivos Pessoais):** `192.168.30.0/24` — Computadores pessoais, celulares e consoles.
-* **VLAN 40 (Visitantes):** `192.168.40.0/24` — Isolamento total de clientes (acesso apenas à internet).
+* **VLAN 10 (Homelab / Management):** `192.168.3.0/24` — Wired servers (`psicopompo`, `kavure`, `kuaray`). Full access.
+* **VLAN 20 (IoT / Smart Home):** `192.168.20.0/24` — Bulbs, Tuya plugs, sensors.
+  * *Firewall rule:* IoT devices may only talk to the internet and to the Home Assistant port on Kavure (`8123/tcp`), but they **cannot scan or access Psicopompo or the other servers**.
+* **VLAN 30 (Family & Personal Devices):** `192.168.30.0/24` — Personal computers, phones and consoles.
+* **VLAN 40 (Guests):** `192.168.40.0/24` — Full client isolation (internet access only).
 
 ---
 
-## 5. Checklist de Verificação Pós-Mudança
+## 5. Post-Move Verification Checklist
 
-Após ligar tudo na nova casa, execute esta bateria rápida de validação no terminal do Psicopompo:
+After powering everything on in the new house, run this quick validation battery in the Psicopompo terminal:
 
 ```bash
 # 1. Validar conectividade física com o novo roteador e nós locais
@@ -167,14 +167,14 @@ stenio --ports
 stenio --scope all
 ```
 
-Se todos os 5 testes responderem com sucesso, a mudança foi 100% transparente e sem atrito.
+If all 5 tests succeed, the move was 100% transparent and frictionless.
 
 ---
 
-## 6. Referências & Documentos Vinculados
+## 6. References & Linked Documents
 
-* [`topology.md`](topology.md) — Topologia física e cabeamento gigabit
-* [`ports.md`](ports.md) — Matriz canônica de portas e zonas de confiança
-* [`../services/wol-relay.md`](../services/wol-relay.md) — Arquitetura de Wake-on-LAN e MACs
-* [`../guides/ufw-lan-runbook.md`](../guides/ufw-lan-runbook.md) — Políticas de firewall UFW e sub-rede LAN
-* [`../guides/security-baseline.md`](../guides/security-baseline.md) — Baseline de segurança Zero Trust
+* [`topology.md`](topology.md) — Physical topology and gigabit cabling
+* [`ports.md`](ports.md) — Canonical port and trust zone matrix
+* [`../services/wol-relay.md`](../services/wol-relay.md) — Wake-on-LAN architecture and MACs
+* [`../guides/ufw-lan-runbook.md`](../guides/ufw-lan-runbook.md) — UFW firewall policies and LAN subnet
+* [`../guides/security-baseline.md`](../guides/security-baseline.md) — Zero Trust security baseline

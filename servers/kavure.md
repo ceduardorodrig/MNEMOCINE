@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, kavure, docker, storage, gaming, todo]
-pending: []
+pending: [HB-143]
 ---
 
 # kavure
@@ -83,6 +83,26 @@ pending: []
 - **Check:** `stenio hub audit` from any client; `systemctl status stenio-hub`.
 - **Restore:** stop the service, copy a snapshot over `state/hub.db` (remove `hub.db-wal`/`-shm`, owner `stenio-hub`, mode 0600), run `sudo stenio-hub-owner audit`, start.
 - **Back to the single-host ledger (psicopompo):** delete `hub-remote.toml`, remove the empty directory `~/.local/state/stenio/hub.db/`, copy the newest server snapshot to that path (the pre-move file is `hub.db.pre-remote`), re-enable the user `stenio-hub-backup.timer`.
+
+## Agent workspace: OpenCode on the work ledger (2026-11-28)
+
+- **Wiring:** `~/stenio-work/` holds `opencode.json` (stdio MCP `stenio`, global rules, Rust-tools deny list), the skill `continue-backlog`, `AGENTS.md`, `vault/` (read-only snapshot of the GB and HB queues and rule files, date in `vault/SNAPSHOT.txt`; no live vault, no Miracena queue) and `source/` (check). MCP and skill load only in that folder.
+- **Global plugins:** `~/.config/opencode/plugins/{stenio-hub.ts,rust-tools-guard.ts}` (command gate, claim guard, heartbeat, Rust tools). The shared `opencode serve --service` daemon, which the autopilot uses, loads them too; verified 2026-11-28 that the autopilot folder gets no MCP server or `continue-backlog` skill. Both plugins fail open.
+- **Use:** `cd ~/stenio-work && /usr/local/bin/opencode --standalone`, then say "continue the backlog". `/usr/local/bin` is 2.2.5; the login `PATH` finds `~/.opencode/bin/opencode` 2.0.22 first (not tested with this wiring).
+- **Not provisioned:** no model account login (only anonymous free models), no `gh` or GitHub credential.
+- **Check / refresh:** on psicopompo `scripts/agent-harness/push-host.sh kavure`; on the host `cd ~/stenio-work/source/scripts/agent-harness && HARNESS_DECL=$PWD/harness.kavure.json ./harness.sh check`.
+- **Rollback** (nothing existed before): `chmod -R u+w ~/stenio-work && rm -r ~/stenio-work ~/.config/opencode/plugins`; gate audit in `~/.local/state/stenio/gate/audit/`.
+- **Autopilot compatibility (checked 2026-11-28 09:07 -03):** the shared OpenCode daemon loaded both plugins from 09:00. The autopilot's own call (`opencode run --format json -m <free model>`, run as `kavure` in the autopilot folder with the unit's `PATH`) exited 0 with the expected text, and the daemon log showed no plugin error. A scheduled run with the plugins loaded had not happened yet at that time.
+
+## No `hl-infer` unit on this host (2026-11-28)
+
+The GPU gateway runs on `psicopompo` only. A copy of `hl-infer.service` (file dated 2026-11-27 02:24 local,
+no binary on this host) was started through `Wants=hl-infer.service` of `hl-autopilot.service` from
+2026-11-27 06:15 and restarted about 16,500 times with `203/EXEC`. On 2026-11-28 it was stopped, the file
+renamed to `/etc/systemd/system/hl-infer.service.stray-hl1` and systemd reloaded; verified `not-found`,
+no further journal lines, no failed unit. The `Wants=` line stays and is ignored while the unit is absent.
+Rollback: rename the file back, `daemon-reload`, `systemctl start hl-infer`. How the file got there is
+not established; do not install units on this host with a full `--units` copy without checking this list.
 
 ## Network & Wake-on-LAN
 
