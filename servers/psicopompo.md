@@ -196,6 +196,11 @@ Operates as a Swarm worker (`role=gpu`) attached to the `sae-net` overlay networ
 
 > **Note on `live-restore`:** Strictly removed from `daemon.json` on 2026-10-02 due to fundamental incompatibility with Docker Swarm mode. See [`AGENTS.md`](../AGENTS.md).
 
+## Stenio shared work ledger: move from kavure (GB-511, prepared 2026-11-29)
+
+**Discarded by the owner on 2026-11-29: the ledger stays on [`kavure`](kavure.md).** Verified the same day: `kavure` serves it, every client points to it, and this host has no ledger unit, account or data. Reasons: `kavure` is also always on, the move would add a system account here and put the ledger on the machine where agents run, for little gain. Owner commands for the ledger run from this host over SSH (`GB-510`). The prepared cutover script was set aside and never completed a run.
+- **Before the next engine release:** merge the engine change that adds the local rollout target (STENIO-SENTINEL pull request 56).
+
 ## Pacman Mirrors & Package Management Policy (2026-10-26)
 
 - **Root Cause & Diagnosis:**

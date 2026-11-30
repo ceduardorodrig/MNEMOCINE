@@ -89,8 +89,18 @@ To release block storage quota for the Always Free ARM instance (`ybytyra`), yby
 > is used only when Tailscale is down. Evidence:
 > [`../guides/dns-consistency-map.md`](../guides/dns-consistency-map.md) §4.1.
 
+## Shared policy with ybytu (2026-11-29)
+
+ybyra and ybytu follow one policy and automatic upgrades stay enabled: see
+[`../guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md) (parity table, role differences, rollback).
+Applied here 2026-11-29 from ybytu: apt timer windows and upgrade limits (an upgrade run at 16:30 UTC finished with
+`Result=success`), `config-backup` limits, bandwidth bound and resolver guard, the Docker unit drop-in, health and
+container metrics (seen in Prometheus), user lingering (the failed session scopes were cleared, none listed after),
+and memory limits on glances, node-exporter, dockerproxy and promtail.
+
 ## See Also
 
+- [`guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md) — shared policy with ybytu
 - [`guides/oci-shrink-boot-volume.md`](../guides/oci-shrink-boot-volume.md) — Step-by-step reduction runbook
 - [`services/sumaenima-edge.md`](../services/sumaenima-edge.md) — Edge architecture and reverse proxy setup
 - [`network/topology.md`](../network/topology.md) — Global mesh network topology

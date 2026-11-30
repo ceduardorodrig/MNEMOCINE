@@ -1,0 +1,117 @@
+---
+tags: [homelab, server, ybytu, ybyra, monitoring]
+pending: [HB-144, HB-145]
+---
+
+# Cloud pair policy (ybytu and ybyra)
+
+## Permanent rule
+
+Owner, 2026-11-29 (translated): ybytu and ybyra must be treated with exactly the same policy, and automatic upgrades
+are not to be disabled.
+
+- Every setting, limit, alert, timer or hardening goes to **both** hosts in the same change, or the difference is
+  recorded here with the role that justifies it.
+- Automatic upgrades (apt/unattended-upgrades and its timers, Tailscale auto-update, Watchtower) **stay enabled**.
+  Bound or reschedule them; do not switch them off.
+
+## Parity table (read live 2026-11-29 16:23-17:14 UTC)
+
+| Setting | ybytu | ybyra | Status |
+|---|---|---|---|
+| apt periodic and unattended-upgrades configuration, holds | same files | same files | equal (ybyra has one extra snapd hook) |
+| `apt-daily` / `apt-daily-upgrade` timers | enabled, 14:00 +1 h / 16:00 +30 min UTC | same | equal since 2026-11-29 |
+| `apt-daily-upgrade.service` limits (192M high, 256M max, CPU 50 %, Nice 19, IOWeight 50) | yes | yes | equal since 2026-11-29 |
+| `apt-daily.service` limits (same as the upgrade unit, plus a 45 min start timeout) | yes | yes | equal since 2026-11-29 17:13 UTC; first scheduled runs not yet seen |
+| `hl-config-backup.service` limits, `BWLIMIT=600`, resolver guard | yes | yes | equal since 2026-11-29 |
+| Docker unit drop-in (order after remote mounts, stop timeout 30 s) | yes | yes | equal since 2026-11-29 (ordering counts from the next boot) |
+| Docker log rotation (`json-file`, 10 MB, 3 files) | written, read at the next daemon start | yes | converging |
+| Memory limits: glances 64M, node-exporter 48M, dockerproxy 32M, promtail 96M | yes | yes (no OOM kill after recreation) | equal since 2026-11-29 |
+| autoheal running (same environment) | yes (was exited since 11-27, started 11-29) | yes | equal |
+| Watchtower | every 24 h from container start, no cleanup | compose project, daily 03:00 America/Sao_Paulo, cleanup | open: owner step 4 puts the ybyra project on both |
+| Health and container metrics timers | container metrics timer stopped since the 11-29 incident | active | open: owner step 1 bounds the run (90 s) on both and starts it |
+| netwatch, DNAT audit, etckeeper push, weekly hygiene, config-backup timers | yes | yes | equal |
+| Alerts `SmallHostLoadHigh` (both) and `CloudPairContainerExited` | in the repository change | in the repository change | waiting for merge and deploy |
+| User lingering for the admin user | yes | yes | equal since 2026-11-29 |
+| VM sysctl file (swappiness 60, page-cluster 0, watermark 100, min free 32 MB) | same | same | equal |
+| zram | zram-config, 952 MB, lzo-rle, priority 5 | zram-generator, `min(ram, 768)`, lz4, priority 100 | open: owner step 3; counts from the next reboot |
+| Disk swap file | 4 GB, `pri=10,nofail` in fstab (live priority 1 until reboot) | 4 GB, `pri=10,nofail` | equal in fstab since 2026-11-29 17:13 UTC |
+| SSH daemon policy, fail2ban jail, journald defaults | same | same | equal |
+| Tailscale (SSH on, auto-update on) | plus exit node | no exit node | role |
+| Stenio binary on the host | none | none | equal |
+| Command-line tools (bat, duf, eza, fd, delta, hexyl, hyperfine, rg, sd, zoxide) and vnstat | installed | missing | open: owner step 2 |
+| snapd and the cloud vendor agent (snap) | not installed | installed, about 9 MB resident | open: owner decision |
+
+## Differences justified by role
+
+- **ybytu:** DNS resolver (AdGuard, with its memory limit and OOM priority), notification and uptime services, change
+  detection, tailnet exit node (forwarding sysctls, UDP GRO unit), Wake-on-LAN relay.
+- **ybyra:** Swarm worker and public edge (nginx, tunnel, analytics; limits come from the stack), web root in its
+  backup sources.
+- Host firewall rules follow the services of each host; changes to them are proposed to the owner, never applied by a
+  parity pass.
+
+## Upgrades without starving a 1 GB host
+
+Automatic upgrades stay on.
+
+1. Done 2026-11-29: 4 GB disk swap file on both, same fstab entry (`pri=10,nofail`), below zram (priority 100 once
+   `ybytu` uses the same zram tool; until its next reboot the live priorities there are zram 5, file 1).
+2. Done 2026-11-29: one `apt-daily.service` drop-in on both (`50-limits.conf`: `MemoryHigh=192M`, `MemoryMax=256M`,
+   `CPUQuota=50%`, `Nice=19`, `IOWeight=50`, `TimeoutStartSec=45min`). The upgrade unit has the same resource values
+   and no start timeout, so a package install is never killed by one. Not yet proven by a scheduled run (HB-144).
+3. zram rule for both: `zram-size = min(ram, 768)`, `lz4` (lighter on CPU for these small VMs), priority 100, higher
+   than any disk swap ([zram-generator](https://github.com/systemd/zram-generator/blob/main/man/zram-generator.conf.md),
+   [swapon(8)](https://man7.org/linux/man-pages/man8/swapon.8.html)).
+4. Watchtower rule for both: the same compose project at 03:00, cleanup on.
+5. Keep the apt windows away from the backup windows (done).
+6. Move the notification and uptime services to a host that they do not watch (HB-117).
+7. Open decision, snapd: `ybyra` runs it for the cloud vendor agent; `ybytu` has none. Removing it deletes data,
+   disabling it stops snap refresh (an automatic upgrade), adding it costs memory on the resolver.
+
+### Next reboot check (both hosts must match)
+
+`swapon --show=NAME,SIZE,PRIO` (zram0 768M 100, swap file 4G 10), `cat /sys/block/zram0/comp_algorithm` (`[lz4]`),
+`systemctl is-enabled zram-config` on `ybytu` (disabled), and the apt and metrics timers active. No reboot was made.
+
+## Applying and checking
+
+- Source of truth: the operations repository, `provisioning/systemd/hosts/<host>/`, the timer sets in
+  `install-homelab-tools.sh` and `provisioning/prometheus/alerts.yml`.
+- `provisioning/tests/cloud-pair-parity-test.sh` fails on an undeclared difference between the two hosts in drop-ins,
+  timer sets or alert expressions. It does not read the live hosts.
+- Changing a timer window with `daemon-reload` and a timer restart can start the apt run at once (`Persistent=true`).
+- Live checks must be light: one command at a time, with a timeout, no unbounded journal query, and not while
+  `apt-daily-upgrade` is running. On `ybytu` also no journal query over days and no `docker info`.
+- Owner steps that were not applied by an agent run one host at a time, with a load check before each step.
+
+### Load seen while applying (2026-11-29)
+
+ybyra's one-minute load went from about 0.5 to about 12 between 16:30 and 16:43 UTC: both apt runs started at once,
+four containers were recreated and the log shipper read its files again. It read 6.9 at 16:45 with all containers
+healthy. One `hl-container-metrics` run took 16 s and 5.5 s of CPU at 16:44 on ybyra; if the load stays high, lengthen
+that timer on **both** hosts.
+
+## Rollback of the 2026-11-29 changes
+
+Replaced files are kept in `/root/py1-prev-20261129/` on ybyra.
+
+- ybyra drop-ins: move aside `apt-daily.timer.d/20-window.conf`, `apt-daily-upgrade.timer.d/20-window.conf`,
+  `apt-daily-upgrade.service.d/50-limits.conf`, `hl-config-backup.service.d/20-limits.conf` and
+  `docker.service.d/nfs-ordering.conf` under `/etc/systemd/system/`, rename `limits.conf.prev-py1` back to
+  `limits.conf`, then `sudo systemctl daemon-reload` and restart the two apt timers.
+- ybyra backup settings: `sudo cp -p /root/py1-prev-20261129/config-backup.conf /etc/config-backup.conf`.
+- ybyra metrics: `sudo systemctl disable --now hl-health-metrics.timer hl-container-metrics.timer`.
+- ybyra lingering: `sudo loginctl disable-linger ubuntu`.
+- ybyra containers: in the project folder, `cp -p compose.yml.prev-py1 compose.yml && docker compose up -d`.
+- ybytu: move `/etc/docker/daemon.json` aside; `docker stop autoheal`.
+
+Second pass, 2026-11-29 17:12-17:14 UTC (previous files end in `.prev-py2`):
+
+- both: move aside `apt-daily.service.d/50-limits.conf`; on `ybytu` also rename `20-limits.conf.prev-py2` back to
+  `20-limits.conf`; then `sudo systemctl daemon-reload`.
+- both: `sudo cp -p /etc/fstab.prev-py2 /etc/fstab && sudo systemctl daemon-reload`.
+
+## See also
+
+- [`../servers/ybytu.md`](../servers/ybytu.md) and [`../servers/ybyra.md`](../servers/ybyra.md)

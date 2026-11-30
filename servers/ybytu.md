@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, ybytu, dns, monitoring, changedetection, ntfy]
-pending: [HB-117, HB-138]
+pending: [HB-117, HB-138, HB-146]
 ---
 
 # ybytu
@@ -186,6 +186,34 @@ page faults per second, so the memory margin is the underlying limit. Options, n
 `uptime-kuma` off this host; run upgrades only in an attended window (disable the timer); add `RuntimeMaxSec=` to
 the upgrade unit only after checking how it behaves in the middle of a `dpkg` run.
 
+## Shared policy with ybyra (2026-11-29)
+
+ybytu and ybyra follow one policy and automatic upgrades stay enabled: see
+[`../guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md) (parity table, role differences, rollback).
+Changed here 2026-11-29: `autoheal` had been `exited` since 11-27 21:51 UTC and was started (read `healthy`);
+`/etc/docker/daemon.json` with ybyra's log rotation was written and validated, and counts from the next daemon
+start. The 11-29 upgrade run (16:22:14 to 16:23:30 UTC) finished with `Result=success`; `apt-daily.service` hit its
+30 min limit that day and the day before.
+
+## Incident 2026-11-29 about 16:56-17:05 UTC: unresponsive after read-only probes
+
+**Seen.** About 16:58 UTC SSH timed out at the banner and three of three DNS queries failed (reported by a second
+agent); `ybyra` showed high memory pressure at the same time. At 16:59 DNS answered 3 of 3 and SSH answered with load
+18 and memory pressure `full` near 33 %.
+
+**Probable cause (not proven).** The host was already short of memory (load about 3 at 16:54). An agent's parity probe,
+16:55-16:58, then ran package and unit listings, a five-day `journalctl` query for one unit (against the rule below)
+and `docker info`, which stayed behind after its SSH timeout, waiting on a CLI plugin. A `hl-container-metrics` run
+that started at 16:56 was stuck in `docker ps`; that unit had no start timeout. Other SSH sessions were open too.
+
+**Mitigation (about 17:01-17:02).** Ended the left-over `docker info` processes and stopped
+`hl-container-metrics.timer` and its run. Load 5.1 at 17:05, 0.9 at 17:08, 0.45 at 17:11; DNS 3 of 3 on each
+one-per-minute probe from 16:59 to 17:11 and again at 17:14. No reboot, no Docker or resolver restart.
+
+**Still open.** The timer is stopped (still enabled), so container metrics from this host are stale. Rollback:
+`sudo systemctl start hl-container-metrics.timer`; preferred: step 1 of the owner block, which adds a 90 s run bound
+on both hosts first ([`../guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md)).
+
 ## Do not scan the whole journal on this host
 
 On 2026-11-28 from about 09:13 to 09:21 UTC, unbounded `journalctl | rg` scans run by an agent starved this
@@ -203,6 +231,7 @@ filter, and run one at a time.
 - [`services/adguard-home.md`](../services/adguard-home.md) — AdGuard Home configuration and filter rules
 - [`services/homepage.md`](../services/homepage.md) — Homelab application portal configuration
 - [`guides/oracle-oci-cli.md`](../guides/oracle-oci-cli.md) — OCI CLI remote instance management
+- [`guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md) — shared policy with ybyra
 
 ## Security Baseline (2026-10-13)
 

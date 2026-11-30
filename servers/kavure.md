@@ -83,6 +83,7 @@ pending: [HB-143]
 - **Check:** `stenio hub audit` from any client; `systemctl status stenio-hub`.
 - **Restore:** stop the service, copy a snapshot over `state/hub.db` (remove `hub.db-wal`/`-shm`, owner `stenio-hub`, mode 0600), run `sudo stenio-hub-owner audit`, start.
 - **Back to the single-host ledger (psicopompo):** delete `hub-remote.toml`, remove the empty directory `~/.local/state/stenio/hub.db/`, copy the newest server snapshot to that path (the pre-move file is `hub.db.pre-remote`), re-enable the user `stenio-hub-backup.timer`.
+- **Move to `psicopompo` (GB-511, 2026-11-29): prepared, not applied.** This host still serves the ledger. The plan and the cutover state are in [`psicopompo.md`](psicopompo.md).
 
 ## Agent workspace: OpenCode on the work ledger (2026-11-28)
 
