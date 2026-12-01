@@ -34,7 +34,7 @@ System authentication is managed by the **Noctalia Greeter** (`greetd`, installe
 **Dual-DE Daemon Policy:** Redundant KDE daemons are suppressed in the Hyprland session:
 - ✅ Disabled: `akonadi`, `kalendarac`, `kactivitymanagerd`, `baloo` (indexing), `powerdevil` (power management), and `org.kde.kdeconnect.daemon` (stopped and suppressed 2026-11-18 via `~/.config/autostart/org.kde.kdeconnect.daemon.desktop` `Hidden=true`; package kept for KDE Plasma debugging).
 - ✅ Preserved: `xdg-desktop-portal-kde` (installed, but see portal note below) and `gnome-keyring`.
-- ✅ Polkit Agent (2026-11-18): `hyprpolkitagent.service` (`hyprpolkitagent 0.2.0-3.1`) enabled and active in user systemd for Wayland GUI elevation (`pkexec`, `cachyos-packageinstaller-git`).
+- ✅ Polkit Agent (2026-12-01): Built-in Noctalia Polkit agent (`polkit_agent = true` in `~/.config/noctalia/config.toml`) active for Wayland GUI elevation (`pkexec`, `cachyos-packageinstaller-git`); `hyprpolkitagent.service` disabled (previously enabled 2026-11-18).
 
 ## XDG Desktop Portal — FileChooser Backend (2026-10-13)
 
