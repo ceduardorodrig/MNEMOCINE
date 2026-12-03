@@ -22,16 +22,16 @@ are not to be disabled.
 | apt periodic and unattended-upgrades configuration, holds | same files | same files | equal (ybyra has one extra snapd hook) |
 | `apt-daily` / `apt-daily-upgrade` timers | enabled, 14:00 +1 h / 16:00 +30 min UTC | same | equal since 2026-11-29 |
 | `apt-daily-upgrade.service` limits (192M high, 256M max, CPU 50 %, Nice 19, IOWeight 50) | yes | yes | equal since 2026-11-29 |
-| `apt-daily.service` limits (same as the upgrade unit, plus a 45 min start timeout) | yes | yes | equal since 2026-11-29 17:13 UTC; first scheduled runs not yet seen |
+| `apt-daily.service` limits (same as the upgrade unit, plus a 45 min start timeout) | yes; repo drop-in `20-limits.conf` deployed 2026-12-02 | yes; same drop-in deployed 2026-12-02 | equal (HB-144); seven-day `Result=success` observation window open |
 | `hl-config-backup.service` limits, `BWLIMIT=600`, resolver guard | yes | yes | equal since 2026-11-29 |
 | Docker unit drop-in (order after remote mounts, stop timeout 30 s) | yes | yes | equal since 2026-11-29 (ordering counts from the next boot) |
 | Docker log rotation (`json-file`, 10 MB, 3 files) | written, read at the next daemon start | yes | converging |
 | Memory limits: glances 64M, node-exporter 48M, dockerproxy 32M, promtail 96M | yes | yes (no OOM kill after recreation) | equal since 2026-11-29 |
 | autoheal running (same environment) | yes (was exited since 11-27, started 11-29) | yes | equal |
 | Watchtower | every 24 h from container start, no cleanup | compose project, daily 03:00 America/Sao_Paulo, cleanup | open: owner step 4 puts the ybyra project on both |
-| Health and container metrics timers | container metrics timer stopped since the 11-29 incident | active | open: owner step 1 bounds the run (90 s) on both and starts it |
+| Health and container metrics timers | active (restarted 2026-12-02 22:04 UTC), 90 s run bound | active, 90 s run bound | equal since 2026-12-02 (HB-146) |
 | netwatch, DNAT audit, etckeeper push, weekly hygiene, config-backup timers | yes | yes | equal |
-| Alerts `SmallHostLoadHigh` (both) and `CloudPairContainerExited` | in the repository change | in the repository change | waiting for merge and deploy |
+| Alerts `SmallHostLoadHigh` (both) and `CloudPairContainerExited` | in the repository change | in the repository change | merged and deployed 2026-12-02 (commit 31d70e1) |
 | User lingering for the admin user | yes | yes | equal since 2026-11-29 |
 | VM sysctl file (swappiness 60, page-cluster 0, watermark 100, min free 32 MB) | same | same | equal |
 | zram | zram-config, 952 MB, lzo-rle, priority 5 | zram-generator, `min(ram, 768)`, lz4, priority 100 | open: owner step 3; counts from the next reboot |
@@ -57,9 +57,10 @@ Automatic upgrades stay on.
 
 1. Done 2026-11-29: 4 GB disk swap file on both, same fstab entry (`pri=10,nofail`), below zram (priority 100 once
    `ybytu` uses the same zram tool; until its next reboot the live priorities there are zram 5, file 1).
-2. Done 2026-11-29: one `apt-daily.service` drop-in on both (`50-limits.conf`: `MemoryHigh=192M`, `MemoryMax=256M`,
-   `CPUQuota=50%`, `Nice=19`, `IOWeight=50`, `TimeoutStartSec=45min`). The upgrade unit has the same resource values
-   and no start timeout, so a package install is never killed by one. Not yet proven by a scheduled run (HB-144).
+2. Done 2026-11-29, deployed from the repository 2026-12-02 (commit 31d70e1): one `apt-daily.service` drop-in on both
+   (`20-limits.conf`: `MemoryHigh=192M`, `MemoryMax=256M`, `CPUQuota=50%`, `Nice=19`, `IOWeight=50`,
+   `TimeoutStartSec=45min`). The upgrade unit has the same resource values and no start timeout, so a package install
+   is never killed by one. The seven-day `Result=success` observation is still open (HB-144).
 3. zram rule for both: `zram-size = min(ram, 768)`, `lz4` (lighter on CPU for these small VMs), priority 100, higher
    than any disk swap ([zram-generator](https://github.com/systemd/zram-generator/blob/main/man/zram-generator.conf.md),
    [swapon(8)](https://man7.org/linux/man-pages/man8/swapon.8.html)).
@@ -91,6 +92,40 @@ ybyra's one-minute load went from about 0.5 to about 12 between 16:30 and 16:43 
 four containers were recreated and the log shipper read its files again. It read 6.9 at 16:45 with all containers
 healthy. One `hl-container-metrics` run took 16 s and 5.5 s of CPU at 16:44 on ybyra; if the load stays high, lengthen
 that timer on **both** hosts.
+
+## Deployed 2026-12-02 (HB-144, HB-146)
+
+Commit 31d70e1 of `MNEMOCINE-OPS` was deployed from the repository to both hosts. Files installed byte-for-byte from
+`provisioning/systemd/hosts/<host>/`:
+
+- `apt-daily.service.d/20-limits.conf` (new on both; supersedes the legacy `50-limits.conf`, which is byte-equivalent
+  in values but sorts later and would silently override future edits — moved to `50-limits.conf.prev-hb144`, copy
+  kept in `/root/hb144-hb146-20261202/`).
+- `hl-container-metrics.service.d/20-timeout.conf` (`TimeoutStartSec=90s`, new on both).
+- `apt-daily-upgrade.service.d/50-limits.conf` and both timer `20-window.conf` already matched the repository.
+
+`systemctl daemon-reload` on both; `hl-container-metrics.timer` restarted with `enable --now` on `ybytu` and confirmed
+active on `ybyra`.
+
+Verification (2026-12-02 22:04 UTC):
+
+```
+$ systemctl show hl-container-metrics.service -p TimeoutStartUSec   # ybytu, ybyra
+TimeoutStartUSec=1min 30s
+$ systemctl is-active hl-container-metrics.timer                     # ybytu, ybyra
+active
+$ systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer       # ybytu, ybyra
+enabled
+enabled
+$ systemctl start hl-container-metrics.service                       # one real run per host
+ybytu: Result=success ExecMainStatus=0, 22:04:32 -> 22:04:39 UTC (7 s)
+ybyra: Result=success ExecMainStatus=0, 22:04:42 -> 22:05:07 UTC (25 s)
+$ provisioning/tests/cloud-pair-parity-test.sh
+cloud-pair-parity-test: PASS tests=11 failed=0
+```
+
+Not deleted: the stray `apt-daily.service.d/20-limits.conf.prev-py2` on `ybytu` (left by the PY2 pass) and
+`apt-daily-upgrade.service.d/limits.conf.prev-py1` on `ybyra`; both are reported and kept as rollback residue.
 
 ## Rollback of the 2026-11-29 changes
 

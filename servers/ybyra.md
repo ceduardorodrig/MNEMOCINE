@@ -98,6 +98,16 @@ Applied here 2026-11-29 from ybytu: apt timer windows and upgrade limits (an upg
 container metrics (seen in Prometheus), user lingering (the failed session scopes were cleared, none listed after),
 and memory limits on glances, node-exporter, dockerproxy and promtail.
 
+**Deployed 2026-12-02 (HB-144, HB-146, commit 31d70e1).** Installed from `provisioning/systemd/hosts/ybyra/`, byte-identical
+to `ybytu`: `apt-daily.service.d/20-limits.conf` (45 min start bound plus the shared resource limits; the legacy
+`50-limits.conf` was byte-equivalent in values but sorts later, so it was moved to `50-limits.conf.prev-hb144`, copy in
+`/root/hb144-hb146-20261202/`) and `hl-container-metrics.service.d/20-timeout.conf` (`TimeoutStartSec=90s`). The
+existing `apt-daily-upgrade.service.d/50-limits.conf` and both timer `20-window.conf` already matched the repository.
+Verified live 2026-12-02 22:04 UTC: `TimeoutStartUSec=1min 30s`, `hl-container-metrics.timer` `active`/`enabled`,
+`apt-daily.timer` and `apt-daily-upgrade.timer` `enabled`; one real `systemctl start hl-container-metrics.service`
+finished `Result=success`, `ExecMainStatus=0`, 22:04:42 → 22:05:07 UTC (25 s), inside the 90 s bound. Automatic
+upgrades stayed enabled. Reported, not deleted: `apt-daily-upgrade.service.d/limits.conf.prev-py1` (rollback residue).
+
 ## See Also
 
 - [`guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md) — shared policy with ybytu

@@ -210,9 +210,25 @@ that started at 16:56 was stuck in `docker ps`; that unit had no start timeout. 
 `hl-container-metrics.timer` and its run. Load 5.1 at 17:05, 0.9 at 17:08, 0.45 at 17:11; DNS 3 of 3 on each
 one-per-minute probe from 16:59 to 17:11 and again at 17:14. No reboot, no Docker or resolver restart.
 
-**Still open.** The timer is stopped (still enabled), so container metrics from this host are stale. Rollback:
-`sudo systemctl start hl-container-metrics.timer`; preferred: step 1 of the owner block, which adds a 90 s run bound
-on both hosts first ([`../guides/cloud-pair-policy.md`](../guides/cloud-pair-policy.md)).
+**Resolved 2026-12-02 (HB-146).** The run is bounded to 90 s and the timer is active again — see *Deployed 2026-12-02* below.
+
+## Deployed 2026-12-02 (HB-144, HB-146)
+
+Repository commit 31d70e1 deployed from `provisioning/systemd/hosts/ybytu/` (identical to `ybyra`):
+
+- `apt-daily.service.d/20-limits.conf` installed (45 min start bound, 192M high / 256M max, CPU 50 %, Nice 19,
+  IOWeight 50). The legacy `50-limits.conf` was byte-equivalent in values but sorts after `20-limits.conf`; it was
+  moved to `50-limits.conf.prev-hb144` so the repo file is authoritative (copy in `/root/hb144-hb146-20261202/`).
+- `hl-container-metrics.service.d/20-timeout.conf` installed (`TimeoutStartSec=90s`).
+- `daemon-reload` run; `hl-container-metrics.timer` restarted with `enable --now`.
+
+Verified live 2026-12-02 22:04 UTC: `TimeoutStartUSec=1min 30s`, `hl-container-metrics.timer` `active`/`enabled`,
+`apt-daily.timer` and `apt-daily-upgrade.timer` `enabled`; one real `systemctl start hl-container-metrics.service`
+finished `Result=success`, `ExecMainStatus=0`, 22:04:32 → 22:04:39 UTC (7 s). Automatic upgrades stayed enabled;
+HB-144 stays open only for seven days of `Result=success`. Rollback: restore `50-limits.conf.prev-hb144`, remove the
+two new drop-ins, `daemon-reload`.
+
+Reported, not deleted: stray `apt-daily.service.d/20-limits.conf.prev-py2` left by the PY2 pass in this directory.
 
 ## Do not scan the whole journal on this host
 
