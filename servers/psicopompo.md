@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, psicopompo, gaming, docker, storage, power, gpu, nvidia, rebar]
-pending: [HB-121, HB-139]
+pending: [HB-121, HB-139, HB-152]
 ---
 
 # psicopompo
@@ -126,13 +126,29 @@ afterwards). Rollback: move them back, `systemctl --user daemon-reload && system
 `enabled` and active, `NRestarts=0` in the current boot; the journal shows it starting again after
 each of the 7 reboots since 11-09 (13th, 14th twice, 15th, 18th, 21st, 24th). `coredumpctl` lists no
 Hyprland crash after the install, so the crashed-session case is **not yet exercised**. Whether each
-restore brought back the right set is not logged (owner observation needed). **Open defect:**
-`saved-session.json` holds `/tmp/.mount_SCSKiliPGhiH/usr/bin/SCSKiller.Ui`, the per-launch mount
-path of an AppImage, which cannot be launched after a reboot. The tracker source commits are still
+restore brought back the right set is not logged (owner observation needed). **Fixed 2026-12-03 (`HB-121`):**
+AppImage resolution (`/.mount_` rejected in `is_sandbox`, resolved via `/proc/<pid>/environ` `APPIMAGE=` + `cmdline` args) now writes `/home/edu/.local/bin/SCSKiller-x86_64.AppImage` instead of `/tmp/.mount_SCSKil*`; `Entry` now persists `"class"` after `"cmd"` (preferring launcher `class` over `steam_app_*` on dedupe); and a 30s `BootSettleGuard` prevents `seeded 0 window(s)` from clobbering `saved-session.json` and `.prev` during boot. The tracker source commits are still
 only local (`mnemocine-ops` `main`, ahead of `origin`).
 
+**Stremio failed to reopen at boot, fixed 2026-12-03 (HB-152 tracks the repo gate).** `/usr/bin/stremio`
+is a bash wrapper that exports `SERVER_PATH=/usr/share/stremio/server.js`, `LC_NUMERIC=C`,
+`ANV_DEBUG`, `GSK_RENDERER=opengl` and `GSETTINGS_SCHEMA_DIR` before it execs
+`/usr/lib/stremio/stremio`. The tracker saved `/proc/<pid>/cmdline` verbatim
+(`/usr/lib/stremio/stremio`), so at boot `uwsm app -- /usr/lib/stremio/stremio` exited after 717 ms
+for lack of `SERVER_PATH`. Two layers now cover it: (a) `com.stremio.Stremio = stremio` in the
+`[class_commands]` section of `~/.config/hypr-session-track/config.conf`; (b) a desktop-entry
+fallback in `src/lib.rs` (`resolve_desktop_command_in`): when `argv[0]`/`exe` is under `/usr/lib*`
+or `/opt`, the command becomes the `Exec=` of the `.desktop` entry whose file stem is the window
+class (else whose `StartupWMClass` matches), with `%u`/`%f` types dropped and `Terminal=true` /
+`DBusActivatable=true` entries refused; `/usr/bin` and user paths are never rewritten. Verified on
+the live session with the `[class_commands]` line temporarily commented out: `--write` still wrote
+`"cmd": "stremio"`, then the line was restored. `/usr/local/bin/hypr-session-track` was rebuilt and
+reinstalled (the previous install ran a `target/release` build older than its sources) and
+`hl-hypr-session-track.service` restarted. `stenio gate` on the repo rejects it on `GOV-AGENT-LAWS`
+(no `AGENTS.md` at the root) → `HB-152`; writing that file needs owner consent.
+
 - **Saver (retired 2026-11-09, kept as history):** `~/.config/systemd/user/hypr-session-save.service` (oneshot, `PartOf=`/`After=graphical-session.target`) runs `~/.local/bin/hypr-session-save`, which reads `hyprctl clients -j`, drops system classes (noctalia, portals, polkit, hyprlock), maps `class` to an executable and writes `~/.config/hypr/saved-session.json` as `[{workspace, cmd}]` — **one entry per app, no pid, geometry or floating state**. It refuses an *empty* list, and since 2026-11-09 it also refuses a save that would leave fewer than half of the current entries.
-- **Restorer:** `~/.config/hypr/config/autostart.lua` (`restore_saved_session()`, called from `hl.on("hyprland.start")`) re-launches each entry with `hl.exec_cmd("[workspace N silent] uwsm app -- " .. cmd)` (updated 2026-11-21 alongside `uwsm app -- noctalia` so all restored apps and Noctalia enter `app.slice` scopes for `hyprland-focused-booster` and `launch_apps_as_systemd_services`, see `HB-128`), remapping workspaces 4/5/6 to 1 when no second monitor is present. Purely Lua at start — no service, no timer.
+- **Restorer:** `~/.config/hypr/config/autostart.lua` (`restore_saved_session()`, called from `hl.on("hyprland.start")`) parses `{workspace, cmd, class?}` (preserving `\"`/`\\` unescaping and backward compatibility), registers named `hl.window_rule` handles (`session_restore_*`, top-level `workspace = target_ws .. " silent"`, with `title = "negative:^(Launching\\.{3})$"` for `steam`, skipping permanent `windowrules.lua` gaming classes and falling back to `[workspace N silent] uwsm app -- <cmd>` when `class` is absent, plus `m.enabled` check for `PF-*` secondary monitors), and disables them after 60s via `hl.timer(..., { timeout = 60000, type = "oneshot" })`. Updated 2026-11-21 alongside `uwsm app -- noctalia` so all restored apps and Noctalia enter `app.slice` scopes for `hyprland-focused-booster` and `launch_apps_as_systemd_services` (`HB-128`), and updated 2026-12-03 (`HB-121`) for `hl.window_rule` workspace placement. Purely Lua at start — no service, no timer.
 - **Guard (2026-11-09, owner decision: keep the automatic save).** `hypr-session-save` now refuses a save that would replace N entries with fewer than half of them, prints `hypr-session-save: refused to replace N entries with M …` to the journal and exits 0 (a guard, not a failure); `--accept-shrink` forces a legitimate big shrink. Every accepted save first copies the previous file to `saved-session.json.prev`, so one bad save is always one command away from undo. Verified both ways in a throwaway `HOME`: 10→4 refused with the file untouched, 10→4 with `--accept-shrink` accepted with `prev: 10`; the unit itself ran green (`Result=success`, `ExecMainStatus=0`). Timer re-enabled (`systemctl --user enable --now hypr-session-save.timer`).
 - **Consequence to keep in mind:** with the periodic save on, the file mirrors what is open **when it fires** — it is a snapshot of reality, not a wish list. Today it holds `gale@3, kitty@1, steam@3, zen-browser@1`; the richer six-entry set survives at `saved-session.json.prev` and in the 05:00 mirror.
 - **Incident 2026-11-08 (HB-120, resolved 2026-11-09):** the periodic trigger `hypr-session-save.timer` (`OnCalendar=*:0/2`, `Persistent=true`) had already been replaced by the `hyprland.shutdown` hook in `autostart.lua`, but it was still enabled, so at 14:38:02 it saved a degraded one-window session over the real six-entry list. The four crashed starts at 13:41–13:42 did **not** write the file (`hyprctl` had no socket, the script exits early) — the timer did. **Fixed:** timer stopped and disabled 2026-11-08; `saved-session.json` restored from `/mnt/BACKUP/configs-homelab/psicopompo/hypr/saved-session.json` (6 entries) with the damaged copy kept as `saved-session.json.bak-20261108`. Rollback: `systemctl --user enable --now hypr-session-save.timer` — done on 2026-11-09, now that the shrink guard exists.

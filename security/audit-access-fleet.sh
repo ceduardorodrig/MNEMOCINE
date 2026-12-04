@@ -4,6 +4,9 @@
 set -euo pipefail
 
 NTFY_TOPIC="/alerts"
+# Tailnet ntfy (ybytu). Never the public ntfy.sh: its /alerts topic is a shared,
+# guessable stream where anyone can read and publish (verified 2026-12-03).
+NTFY_URL="http://100.115.253.109:8083"
 HOSTS=("psicopompo" "kuaray" "kavure" "ybytu" "ybyra")
 KNOWN_KEYS_FILE="/mnt/NVME_PCI/agentic-ai/mnemocine/security/authorized-keys.md"
 VIOLATIONS=0
@@ -63,7 +66,7 @@ if [ "$VIOLATIONS" -gt 0 ]; then
   echo "Violações detectadas:"
   echo "$REPORT"
   curl -s -H "Title: Security Audit Alert — Mnemocine" -H "Priority: urgent" -H "Tags: warning,skull" \
-    -d "$REPORT" "https://ntfy.sh$NTFY_TOPIC" >/dev/null 2>&1 || true
+    -d "$REPORT" "$NTFY_URL$NTFY_TOPIC" >/dev/null 2>&1 || true
   exit 1
 else
   echo "✅ Todas as chaves SSH e Cron jobs da frota estão 100% aderentes à matriz canônica."
