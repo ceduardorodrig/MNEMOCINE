@@ -41,6 +41,7 @@ Rule: **every new/changed/removed job = update `schedules.json` and these tables
 | **hl-health-metrics** | **every 5 min** | Textfile: health files + systemd units (28/08) |
 | **hl-container-metrics** | **every 2 min** | Textfile: container state (28/08) |
 | **hl-smart-metrics** | **every 15 min** | Textfile: SMART data for the disks (28/08) |
+| hl-agent-scratch | 08:30 BRT | Expire agent temporaries older than 7 days ([guide](../guides/agent-scratch.md)) |
 | snapper-timeline | hourly | Disk snapshots |
 | snapper-cleanup | daily | Snapshot cleanup |
 | snap-pac hooks | on every pacman run | Pre/post update snapshot |
