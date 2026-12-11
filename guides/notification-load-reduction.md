@@ -1,6 +1,6 @@
 ---
 tags: [homelab, monitoring, ntfy, tutorial, checklist]
-pending: [HB-147, HB-148, HB-149, HB-150, HB-151]
+pending: [HB-147, HB-148, HB-151, HB-157]
 ---
 
 # Notification Load Reduction (ntfy)
@@ -111,13 +111,16 @@ failures and a recovery card when it returns.
   in `|| true`. Delivery and security, not volume: HB-148.
 - **F9 — A security audit published to the public ntfy.sh, at `urgent`.** Fixed 2026-12-03: the script
   posts to `$NTFY_URL$NTFY_TOPIC` (`mnemocine/security/audit-access-fleet.sh:6-9,66`); `bash -n` passes
-  and `/v1/health` answers 200. The POST path itself was **not exercised** (no test page was sent).
-- **F10 — The only heartbeat in the fleet is dead, and the copy that would flood is not the one
-  running.** The installed `kururu-sentinel` binary (2026-11-16) pushes state every ~306 s to
-  `/kururu-heartbeat` at `min`, and **137 of 137 pushes in its current log failed** — no `kururu`
-  message exists in either topic. The 282/day figure in earlier drafts came from the source tree,
-  whose uncommitted diff still points that heartbeat at `/alerts`; corrected after the 2026-12-03
-  recon. Either way the liveness signal reaches nobody.
+  and `/v1/health` answers 200. **POST path exercised 2026-12-04** from psicopompo to a throwaway topic
+  (`/hb-test`, never `/alerts`): `xh` stored the message (`{"id":"igHNO6KvTcs3",…}`), so a deviation
+  report now leaves the host — but the request took **36 s** (`/v1/health` took **29 s**), which is
+  HB-150, not HB-149: any sender with a short timeout still fails silently behind `|| true`.
+- **F10 — The heartbeat's own error log lies about it.** `kururu-sentinel` pushes state every ~306 s and
+  its log shows 187 failures — but `/kururu-heartbeat` received **133 of 140 slots (95 %)**: "Non-200
+  response: empty" is a false negative (a 3 s read budget ending with zero bytes while the server
+  stored the message — `main.rs:635-662`). The genuine loss is the 79 `connection timed out` events,
+  which line up with the gaps in the topic (23:14→23:44, 00:00→00:10, 05:38→05:48). A heartbeat that
+  reports failure while delivering is as harmful as one that reports success while failing.
 - **F11 — There is no view of any of this.** The owner asked to see what happens; the only observation
   tool today is an `wc -l` inside a document, and Grafana on `kavure` knows nothing about ntfy.
 
@@ -132,14 +135,16 @@ The axis is *what the message costs the owner*, not which tool produced it.
 | **T3 LOGBOOK** | `low` (2) / `min` (1) | silent, drawer only | service-level downs, recoveries, warnings, backup OK, page changes | Kuma long tail, bridge |
 | **T4 SILENCE** | not sent | — | duplicates under a root cause, known-bad condition | Alertmanager `silence` with `comment` + expiry |
 
-Invariants: `urgent` is reserved for T1 · recovery neither pages nor rings (T3) · one root cause, one
-message where the tool allows it · a standing condition re-notifies once a day · quiet hours are a
-phone setting, not a server one · a heartbeat is not a notification.
+Invariants: `urgent` is reserved for T1 · recovery is T3 **wherever the tool allows it** (Kuma's provider
+adds +1 on DOWN and reuses the same priority on UP, so its host pings and the two urgent monitors do ring
+on return — declared, not hidden) · one root cause, one message where the tool allows it · a standing
+condition re-notifies once a day · quiet hours are a phone setting, not a server one · a heartbeat is not
+a notification.
 
-> **Which T1 entries have a producer today:** `NodeDown`, `BackupNotRun`, `PrometheusDown` (the three
-> critical rules after the 2026-12-03 change) and `adguard-probe` for DNS. **Miracena has no p5
-> producer yet** — the Kuma monitor sits in the edge set at p4 and the Hermes ping is `low`; M2 is what
-> gives it an `urgent` notification, and until then it is a ticket, not a page.
+> **Which T1 entries have a producer today:** `NodeDown`, `BackupNotRun`,
+> `PrometheusDown` (the three critical rules), `adguard-probe` for DNS, and — since M2 — the Kuma
+> `ntfy (urgent)` profile on Portal Miracena (121) and Frappe (123), which pages on DOWN and rings on
+> recovery at p4.
 
 ### Topic contract
 
@@ -152,11 +157,11 @@ producers; `/chimaera-heptatonic` keeps page changes.
 |---|---|---|---|
 | **M0** | **Phone, first and alone**: mute the p3 and p4 Android channels (keep p5 loud, p2/p1 silent). | removes ~158 of the 200 noisy messages/day in minutes, with no host touched; it buys the week the rest needs | the owner's phone |
 | M1 | **Alertmanager**: `group_by: ['alertname']` (one card, all instances); `repeat_interval: 24h`; keep `send_resolved`. No severity routing — the bridge overwrites priority. | collapses F3's per-instance duplicates and F4's repeats | `alertmanager.yml` + `amtool check-config` + reload |
-| M2 | **Kuma** (live DB, UI): p4 stays on the edge set (hosts, DNS, Miracena); the other 40 monitors go to a **p2** notification, recoveries included; `interval` 60 s → 300 s on that set. | measured: Kuma noisy falls from 77 to 2 per 12 h | `kuma.db` via `.backup`; UI only |
+| M2 | **Kuma** (live DB, UI): **two new notifications over the existing default** — `urgent` (`ntfyPriority: 4` → Down 5 / Up 4) on Portal Miracena (121) and Frappe (123); `silent` (`ntfyPriority: 1` → Down 2 / Up 1) on the other 42, recoveries included. The six host pings stay on the pre-existing default (`ntfyPriority: 3` → Down 4 / Up 3). `interval` 60 s → 300 s on the silent set. The DNS page belongs to `adguard-probe` (M3), not to a Kuma notification. **And `notification.is_default` must be 0 on every profile once each monitor carries an explicit binding** — Kuma sends a default *in addition to* the monitor's own profile, so leaving `ntfy (alerts)` default made all 50 monitors emit the loud card on top of their silent one (measured 2026-12-04: Crafty produced 11 p4 / 11 p3 in 11.6 h from the silent profile; fixed by setting `is_default=0` and restarting the container). | measured: Kuma noisy falls from 77 to 2 per 12 h; and it is the only step that gives Miracena a page | `kuma.db` via `.backup`; UI only |
 | M3 | **Producers**: `Title` + priority on `stenio-drift` and the Miracena ping; delete the Hermes ping (Kuma covers it); keep one `hl-infer` alert; drop the Kuma AdGuard monitor (the probe owns it). **Prometheus**: `ContainerUnhealthy` `for: 5m → 15m` + `keep_firing_for: 10m`. | closes F4–F6 at the source | 3 scripts + `alerts.yml` + reload |
-| M4 | **Measurement**: a 15-minute poller reads `/alerts/json?poll=1&since=<last id>` and writes `ntfy_messages_total{priority,source}` (source ∈ kuma/bridge/script) to a Prometheus textfile; `AlertAuditStale` fires at 90 min without a write; the last id is persisted beside the counter. | counts every producer with its origin, which is what AC2/AC3 need; the auditor is monitored | one timer + one rule |
+| M4 | **Measurement**: a 15-minute poller reads `/alerts/json?poll=1&since=<last id>` and writes `homelab_ntfy_messages_total{priority,source}` (source ∈ kuma/bridge/script) to a Prometheus textfile; `AlertAuditStale` fires after **3 h** without a write (`> 10800`, `for: 30m`); the last id is persisted beside the counter. | counts every producer with its origin, which is what AC2/AC3 need; the auditor is monitored | one timer + one rule |
 | M5 | **Visibility**: a Grafana panel on `kavure` over those series — messages/day by priority and source, top conditions, burst windows. | answers the half of the request nothing else does (F11) | one dashboard |
-| M6 | **kururu**: set the periodic push interval to 0 so the sentinel emits only state transitions (`kururu:/mnt/NVME_PCI/homelab/kururu-tab3lite-linux/crates/kururu-sentinel/src/main.rs:73-75`). | fixes a dead producer without a 282/day flood | one redeploy on kururu |
+| M6 | **kururu**: fix the false negative, not the cadence — raise the read budget in `send_http_post_with` (`main.rs:635-662`) and log the real status; keep the heartbeat (95 % delivery, `min`, own topic). | the 187 "failures" are mostly the client timing out its own read while the server stored the message | one rebuild + atomic replace on kururu |
 
 **Order:** M0 (today) → M4 alone for 7 days (the baseline) → M3 → M1 → M2 → M5, M6.
 
@@ -168,8 +173,10 @@ All telemetry criteria are read from the M4 counter, so the instrument is identi
    §3: ≈200/day → ≈50/day (25 %), driven almost entirely by M2. If it lands above 30 %, the edge set is
    too large — a concrete, fixable cause rather than a redefinition of the target.
 2. **Attribution:** after the plan, **no Kuma-sourced message at p ≥ 4 belongs to a monitor outside the
-   edge set**, and every recovery is at most p2. Verified from the `source`+`title` pair in the counter,
-   not by waiting for an incident.
+   edge set**; recoveries of the 42-monitor silent set arrive at **p1**, and the only recoveries above p2
+   are the six host pings (p3) and the two urgent-set monitors (p4) — declared Kuma limitations (its
+   provider adds +1 on DOWN and reuses the same profile for UP), not regressions. Verified from the
+   `source`+`title` pair in the counter, not by waiting for an incident.
 3. **Legibility:** zero messages without `Title`, and every `urgent` maps to a T1 condition. This one is
    **gated on decision 1**: today `SmallHostLoadHigh` and `hl-infer` are critical and would fail it.
    Instrument: a weekly scan of the 12 h cache plus the rules' `severity` labels.
@@ -243,8 +250,8 @@ else that was critical is demoted. Applied and verified:
   [`../scripts/hl-ntfy-metrics.sh`](../scripts/hl-ntfy-metrics.sh) (same sha256 as the deployed one).
   It writes `ntfy.prom` into `/var/lib/node-exporter/textfile` and Prometheus already answers
   `homelab_ntfy_last_run_timestamp_seconds{instance="psicopompo"}`. The first run only bootstraps the
-  cursor: the 7-day baseline starts at install. The cadence is hourly, not 15 min, because the load is
-  on `ybytu` (see the latency row below).
+  cursor: the 7-day baseline starts at install. The cadence is **15 min** (hourly only while `ybytu`
+  was in its bad spell — see the latency row below; the spike is episodic, not constant).
 - **M1** — `alertmanager.yml`: `group_by: ['alertname']`, `repeat_interval: 24h`;
   `amtool check-config` OK, reload returned 200.
 - **M3 (kavure)** — `alerts.yml`: `SmallHostLoadHigh`, `SystemdUnitFailed`, `n8nDown` and `HlInferDown`
@@ -256,14 +263,29 @@ else that was critical is demoted. Applied and verified:
 - **M3 (psicopompo)** — `alert.sh` sends `Title` and `Priority` (callers pass `low`);
   `stenio-drift.sh` and `miracena-health.sh` updated; `bash -n` passes on all three.
 
-Not applied, with the reason:
+Later in the same session (2026-12-04):
 
-- **M2 (Kuma split)** — deferred. `ybytu` answered a health check from `kavure` in **19.9 s**, and two
-  `ssh` sessions hung during the recon. Restarting a container on a thrashing 952 MB host to split
-  notifications is not worth the risk to ntfy and DNS (HB-117/HB-130); it waits for the host.
-- **M5 (dashboard)** and **M6 (kururu)** — next. M6 changes the compiled constant at `main.rs:75` and
-  replaces a binary the Android side supervises, so it gets its own pass with a rebuild.
-- **M0 (phone)** — the owner's, and the only change that reduces today's noise immediately.
+- **M2 is live (2026-12-04 11:0x BRT).** The live DB showed the split is produced *by the provider code*,
+  not by data: `server/notification-providers/ntfy.js` does `priority = ntfyPriority || 4` and then
+  **`+1` on DOWN** (capped at 5). So the configured value is the *recovery* level. Applied in
+  `kuma.db` (backup `kuma.db.T0`, 599 MB): `ntfy (urgent)` with `ntfyPriority: 4` → Down 5 / Up 4, bound
+  to Portal Miracena (121) and Frappe (123); `ntfy (silent)` with `ntfyPriority: 1` → Down 2 / Up 1,
+  bound to the other **42**; the 6 host pings keep the default (Down 4 / Up 3). `interval` went 60 s →
+  300 s on those 42, keeping `retry_interval` 60 s and `maxretries` 4. Container restarted, healthy,
+  bindings persisted (6 / 2 / 42 = 50) and the UI answers on `100.115.253.109:3000`.
+- **M5 is live.** `kavure:/srv/data/monitoring/grafana/dashboards/ntfy-volume.json` (uid `ntfy-volume`)
+  is provisioned from the file mount; Grafana re-read it (`version` 2) with no provisioning error, and
+  every query returns data. No API credential was used.
+- **HB-151 was wrong and is corrected.** The kururu topic received 133 of 140 slots; the "137/137
+  failed" was the client timing out its own read (F10 above).
+- **M6 is live (2026-12-04 11:18).** `main.rs` now reads one 512-byte chunk instead of reading to EOF,
+  reports the status line or the transport error instead of `"Non-200 response: empty"`, and uses
+  `NTFY_TIMEOUT_MS = 15000` for both ntfy calls (was 3000). Built for `armv7-unknown-linux-musleabihf`,
+  7 tests pass, binary `sha256 b5121fe3…`, installed by `cat >` + atomic `mv` (Dropbear has no sftp),
+  `kill -TERM 13157` → supervisor respawned as **pid 18290**. **Zero `push failed` lines after the
+  banner**, and `/kururu-heartbeat` received the startup card at 11:19:40. The repo keeps one modified
+  file: the heartbeat move that was already deployed plus this fix — left uncommitted, since the first
+  hunk belongs to another session.
 
 Evidence of silent loss seen while applying this: `~/.hermes/logs/alerts.log` holds a `stenio drift`
 entry from 2026-12-03 17:13 whose POST failed — the untitled card in the cache is the retry.
@@ -271,8 +293,14 @@ entry from 2026-12-03 17:13 whose POST failed — the untitled card in the cache
 **Measured while deploying (2026-12-03, 21:10–21:25 BRT):** the ntfy server answers `/v1/health` in
 **2 s** but a message poll takes **2 s to 73 s** (`since=2m` → 15 s, `since=1h` → 3.8 s, `since=30m` →
 73 s), from `psicopompo` and `kavure` alike. That is the alert channel itself being slow, and it is the
-same host condition as HB-117/HB-130: on such a box, a 15-minute poller with a 20 s timeout is a
-coin flip, which is why the cadence is hourly with a 240 s timeout and the staleness alarm is 3 h.
+same host condition as HB-117/HB-130.
+
+**Re-measured 2026-12-04 11:27 BRT — the spike is episodic.** Two polls: **0.35 s** and **0.10 s**;
+`/v1/health` **0.09 s**. At that moment `ybytu` had load 0.77, 293 MB available, 621 MB of 5 GB swap in
+use and `kswapd0` at 10 % CPU; ntfy itself uses **5.4 MB of its 128 MB limit**, so the container is not
+the bottleneck. The 73 s reading belongs to a memory-pressure episode (the same one that stalls
+`config-backup`, HB-130), not to a permanent defect — which is why the poller is back to 15 min with a
+240 s timeout and a 3 h staleness alarm: it survives an episode without reporting one as a change.
 
 **Corrections from the same recon** (a sub-agent report is a claim, not evidence — these were checked
 against the running process and the message headers):
@@ -287,3 +315,11 @@ against the running process and the message headers):
 - **The Hermes probes are not systemd units.** `stenio-drift` and `miracena-health` run from the
   gateway's own scheduler (`~/.hermes/cron/jobs.json`), so their cadence is edited there, not with a
   timer.
+- **GB-317 is enforced by the engine (2026-12-04).** `INFRA-NET-NO-TIMEOUT` (WARNING during rollout)
+  reports `curl`/`xh`/`wget`/`ssh`/`tailscale ssh` with no time bound in shell scripts and in a unit's
+  `ExecStart=`; a deliberate exception declares `# net-timeout-exempt: <reason>` on the call's line or
+  alone on the line above. The three calls that hung here — this poll's `xh`, the Kuma dump's
+  `tailscale ssh` and the fleet audit's `curl` — are the rule's fixtures, and the shipped, bounded
+  versions are silent (STENIO-SENTINEL PR #86). The same sweep over the vault reported 27 unbounded
+  calls in 2376 files, `scripts/agent-harness/push-host.sh` and
+  `scripts/sync-opencode-go-models.sh` among them.

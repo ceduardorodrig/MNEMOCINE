@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# hl-backlog-report — weekly digest that keeps the Mnemocine backlog alive.
+#
+# The backlog is two files: the active queue (mnemocine/backlog.md) and the
+# history (mnemocine/backlog-archive.md). Each open item is declared by its area
+# document via the frontmatter field `pending: [HB-xxx]`. An index nobody
+# revisits rots into a second, disconnected list — so this routine does two
+# things every week:
+#   1. audits the bidirectional traceability with StenioSentinel
+#      (`DOC-BACKLOG-DRIFT`, `DOC-BACKLOG-RECURRENCE`, `HOMELAB-BACKLOG-*`,
+#      under `--scope homelab`);
+#   2. pushes a short digest to ntfy: open items by severity, the oldest open
+#      item, the archive size, and any traceability drift.
+# Runs via hl-backlog-report.timer (Mondays 09:00, persistent).
+#
+# Delivery is part of the report: a publish that fails exits 1, so the unit goes
+# red and `systemctl --failed` means "the channel is broken". The previous
+# version ended the sender in `|| true`, which muted its own failure (GB-148).
+set -euo pipefail
+
+VAULT="${BACKLOG_VAULT:-/mnt/NVME_PCI/agentic-ai}"
+BACKLOG="$VAULT/mnemocine/backlog.md"
+ARCHIVE="$VAULT/mnemocine/backlog-archive.md"
+STENIO="${STENIO_BIN:-/home/edu/.cargo/bin/stenio}"
+NTFY="${BACKLOG_NTFY:-http://ybytu:8083/alerts}"
+
+notify() {
+  if curl -sf -m 10 -H "Title: $1" -H "Priority: $2" -H "Tags: $3" -d "$4" "$NTFY" >/dev/null; then
+    return 0
+  fi
+  echo "notify failed: $1 (target $NTFY)" >&2
+  return 1
+}
+
+if [ ! -f "$BACKLOG" ]; then
+  notify "Homelab backlog: index missing" "high" "warning" \
+    "$BACKLOG not found — the single source of pending work is gone." || exit 1
+  exit 0
+fi
+
+# ── 1. Digest counters (single pass over the active queue) ───────────────────
+summary="$(awk -F'|' '
+  function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+  /^\|[[:space:]]*\*\*HB-[0-9]+\*\*/ {
+    total++
+    sev = $5
+    state = trim($6); gsub(/[[:space:]]/, "", state)
+    origin = trim($7)
+    if (sev ~ /🔴/) crit++
+    else if (sev ~ /🟡/) med++
+    else if (sev ~ /🔵/) lowc++
+    else if (sev ~ /💡/) idea++
+    if (state == "open") openc++
+    else if (state == "inprogress") prog++
+    else if (state == "blocked") blocked++
+    else if (state == "resolved" || state == "discarded") closed++
+    else other++
+    id = $2; gsub(/[^A-Za-z0-9-]/, "", id)
+    if (state != "resolved" && state != "discarded" && match(origin, /[0-9]{4}-[0-9]{2}-[0-9]{2}/)) {
+      d = substr(origin, RSTART, RLENGTH)
+      if (oldest == "" || d < oldest) { oldest = d; oldest_id = id }
+    }
+  }
+  END {
+    printf "%d %d %d %d %d %d %d %d %d %d %s %s\n",
+      total, crit, med, lowc, idea, openc, prog, blocked, closed, other, oldest, oldest_id
+  }
+' "$BACKLOG")"
+read -r total crit med lowc idea openc prog blocked closed other oldest oldest_id <<<"$summary" || true
+
+# Archive size (the history) — informational, never a gate.
+archived=0
+[ -f "$ARCHIVE" ] && archived="$(awk '/^\|[[:space:]]*\*\*HB-[0-9]+\*\*/ { c++ } END { print c+0 }' "$ARCHIVE")"
+
+# ── 1b. The governance queue: the size of the loop's debt ────────────────────
+# GB- is where the backlog actually grows, so the digest carries its open count.
+# Rows closed inside the archive are NOT counted as a rate: the archive was
+# bulk-populated by the queue migration (198 rows carry a date inside one week),
+# so "closed in 7 days" would report the migration as productivity. Openings per
+# day are not derivable either — a row carries no creation date. The digest
+# therefore prints the one number it can prove and names the gap instead of
+# inventing a ratio (governance/backlog-loop-automation.md §3A).
+GB_QUEUE="$VAULT/governance/backlog.md"
+gb_open=0
+if [ -f "$GB_QUEUE" ]; then
+  gb_open="$(awk -F'|' '
+    /^\|[[:space:]]*\*\*GB-[0-9]+\*\*/ {
+      s = $6; gsub(/[[:space:]]/, "", s)
+      if (s == "open" || s == "inprogress") n++
+    } END { print n+0 }' "$GB_QUEUE")"
+fi
+
+# ── 2. Traceability audit (the engine is the gatekeeper) ─────────────────────
+# No `|| true`: the engine exits 1 when it *finds* drift, so the status alone cannot
+# tell findings from a broken engine. Keep the status and name a real failure instead
+# of printing "not reported" as if the audit had run (GB-148).
+audit_rc=0
+audit="$(HOME=/home/edu "$STENIO" --scope homelab --path "$VAULT" 2>&1)" || audit_rc=$?
+# The engine reports the queue health as "N backlog issue(s) across M active HB-* item(s)".
+# The previous pattern looked for "backlog item(s) traced", which the engine has not
+# printed for a long time, so the digest always said "traceability not reported" —
+# a sentence that reads like a gap in the audit and was actually a gap in the grep.
+hb_trace="$(printf '%s\n' "$audit" | grep -oE '[0-9]+ backlog issue\(s\) across [0-9]+ active HB-\*' | head -1 || true)"
+gb_trace="$(printf '%s\n' "$audit" | grep -oE '[0-9]+ backlog issue\(s\) across [0-9]+ active GB-\*' | head -1 || true)"
+trace="HB: ${hb_trace:-not reported} · GB: ${gb_trace:-not reported}"
+drift="$(printf '%s\n' "$audit" | grep -c 'BACKLOG-DRIFT' || true)"
+
+# rc=0 means clean, rc=1 means findings; anything else (2 usage/fatal, 124 timeout)
+# or an empty capture means the audit itself did not run.
+engine_note=""
+if [ -z "$audit" ]; then
+  engine_note="engine gave no output (rc=$audit_rc)"
+elif [ "$audit_rc" -gt 1 ]; then
+  engine_note="engine failed (rc=$audit_rc)"
+fi
+if [ -n "$engine_note" ]; then
+  trace="$engine_note — traceability not reported"
+fi
+
+# ── 3. Compose and publish ───────────────────────────────────────────────────
+# Priority = channel (see guides/notification-methodology.md): a digest is
+# informational → `min` (silent). A traceability drift is a governance warning →
+# `low` (still silent). Only a service down would be `urgent`; an item that is
+# merely *open* is known state, not a new alert.
+priority="min"
+[ "${drift:-0}" -gt 0 ] && priority="low"
+[ "${closed:-0}" -gt 0 ] && priority="low"
+
+body="$(printf 'Open: %s (🔴 %s · 🟡 %s · 🔵 %s · 💡 %s)\nIn progress: %s · Blocked: %s · Archived: %s\nOldest open: %s (%s)\nGB queue: %s open\n%s\nReview: mnemocine/backlog.md' \
+  "$openc" "$crit" "$med" "$lowc" "$idea" "$prog" "$blocked" "$archived" "${oldest:--}" "${oldest_id:--}" \
+  "$gb_open" "${trace:-traceability not reported}")"
+
+if [ "${closed:-0}" -gt 0 ]; then
+  body="$body
+⚠️ $closed closed item(s) still in the queue — move them to mnemocine/backlog-archive.md"
+fi
+
+if [ "${drift:-0}" -gt 0 ]; then
+  body="$body
+⚠️ $drift traceability drift(s) — review: stenio --scope homelab --path $VAULT"
+fi
+
+title="Homelab backlog - weekly digest"
+notify "$title" "$priority" "memo" "$body" || exit 1

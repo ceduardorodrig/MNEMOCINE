@@ -1,0 +1,36 @@
+# LLM consumers — the single source of truth for the HOMELAB-LLM-GATEWAY rule.
+#
+# WHY THIS FILE EXISTS
+# The owner's paid model quota (OpenCode Go) is interactive use: automation must
+# not spend it (governance/opencode-models.md, Golden Rule). Every model call
+# leaves through one declared gateway — hl-infer or stenio-hub — so spend is
+# arbitrated in one place instead of by whichever service holds a key.
+# StenioSentinel enforces this statically: a compose service, a systemd unit or
+# a shell script that names an external provider must go through the gateway,
+# and a workload that consumes a model must be declared here.
+#
+# ADDING A CONSUMER IS A DATA EDIT, NOT AN ENGINE CHANGE
+# Register a new consumer here (one name per line, or a stem that matches it)
+# and in mnemocine/guides/llm-gateway.md — never by editing the governance
+# engine. The engine keeps a built-in fallback list (see src/infra.rs,
+# FALLBACK_LLM_CONSUMERS) used only when this file is missing or unreadable.
+#
+# A DECLARATION IS NOT A LICENSE TO CALL A VENDOR
+# Being listed says the workload may consume the gateway. Naming
+# api.openai.com, api.anthropic.com, openrouter.ai, opencode.ai or a peer
+# directly is still the bypass the rule reports; the gateway is the only
+# workload allowed to hold the provider credential.
+#
+# FORMAT
+#   * one consumer per line, lowercase
+#   * matching is case-insensitive substring against the workload name
+#     (compose service, systemd unit base name, or script stem)
+#   * '#' starts a comment; blank lines are ignored
+#
+# Policy and runbook: mnemocine/guides/llm-gateway.md
+hl-infer
+stenio-hub
+steniobot
+autopilot
+sae-core
+miracena

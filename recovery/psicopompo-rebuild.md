@@ -22,8 +22,21 @@ pending: [HB-065]
 > proven in a drill. A runbook that has not been rehearsed is a hypothesis — run it in the
 > monthly recovery drill ([`../backups/backup-rituals.md`](../backups/backup-rituals.md)) and
 > correct this file with what actually happened.
+>
+> **Tabletop drill 2026-12-04:** every executable step was re-checked against the live host —
+> [`psicopompo-rebuild-drill.md`](psicopompo-rebuild-drill.md) records 54 steps (34 VALID, 8 STALE,
+> 5 BROKEN, 7 UNTESTABLE) and the ranked list of what blocks execution. The drill corrects the text;
+> it does not replace a real rebuild.
+
+## Read first
+
+The pre-rebuild risk list is a private note: `governance/security-findings-20261210.md` in the vault. Read it before touching a disk.
 
 ## 0. Before you start
+
+Keep a copy of this file outside psicopompo: it is also in the public `ceduardorodrig/MNEMOCINE` repository under `recovery/` (the published copy can lag the vault). Commands are meant for `fish`, the shell on psicopompo.
+
+**What must be in your hands:** the GitHub login, the Tailscale login, a USB stick of 8 GB or more, and at least one way to get an age key (kavure alive, or the Google login plus the escrow passphrase, or the KeePass file plus its master password).
 
 | Check | Why |
 |---|---|
@@ -41,29 +54,48 @@ Facts from [`../servers/psicopompo.md`](../servers/psicopompo.md) and the live h
 - **OS:** CachyOS (Arch), shell `fish`; user `edu` (uid 1000) with `NOPASSWD` sudoers (`/etc/sudoers.d/99-edu-homelab`).
 - **Storage:** `/mnt/NVME_PCI` (Btrfs, work disk), `/mnt/HDD_SATA` (Btrfs), **`/mnt/BACKUP`** (Btrfs, the NAS root).
 - **NAS:** native `nfsd` exporting `/mnt/BACKUP/*` over the **tailnet** to kuaray (`100.94.209.99`) and kavure (`100.124.146.77`), `all_squash` to uid/gid 1000. Source of truth: `/etc/exports`.
-- **Swarm:** a **worker** (`role=gpu`) of the swarm managed by **kavure**. Nothing structural is lost with the worker.
-- **GPU:** RTX 5050, proprietary driver, ReBAR via kernel command line.
-- **Operational layer:** ~49 `hl-*` systemd units and the scripts in `/usr/local/bin`, all sourced from the `MNEMOCINE-OPS` repository (`provisioning/`).
+- **Swarm:** a **worker** of the swarm managed by **kavure**, with no node labels (`docker node inspect Psicopompo` on kavure → `{}`, 2026-12-10). Nothing structural is lost with the worker.
+- **GPU:** RTX 5050, NVIDIA open kernel modules (`linux-cachyos-bore-nvidia-open`, `pacman -Qq`, 2026-12-10), ReBAR via kernel command line.
+- **Hardware:** Dell Precision 3630 Tower (`hostnamectl`, 2026-12-10).
+- **Operational layer:** the `hl-*` systemd units (26 enabled timers on 2026-12-10) and the scripts in `/usr/local/bin`, sourced from the `MNEMOCINE-OPS` repository (`provisioning/`).
 
 ## 2. Rebuild order
 
 ```
-OS + disks ─▶ Tailscale ─▶ restore source ─▶ NFS exports ─▶ Docker/Swarm ─▶
-secrets ─▶ ops layer (MNEMOCINE-OPS) ─▶ backup circuit (in order) ─▶ verify
+install OS ─▶ data disks ─▶ packages + Tailscale ─▶ age key ─▶ restore source ─▶ repos + files ─▶
+NFS exports ─▶ secrets ─▶ Docker/Swarm ─▶ ops layer (MNEMOCINE-OPS) ─▶ backup circuit ─▶ verify
 ```
 
-### 2.1 OS, disks and Tailscale
+Do the sections in this order: 2.0, 2.1, 2.4 steps 1-3 (age key), 2.2, 2.2b, 2.3, 2.4 step 4, 2.5, 2.6, 3, 4. Each stage ends with a **Verify** line; do not continue on a failed one.
 
-1. Install CachyOS; create the user `edu` (uid 1000, same as the NFS `anonuid`) and the sudoers rule.
-2. Recreate the three data filesystems and the Btrfs subvolume layout. **Verified 2026-11-03** from the live `/etc/fstab` and `findmnt`; if a disk survived, reuse it as-is and take the UUID from `blkid` (do not reformat):
-3. Join the tailnet **by account login** (`tailscale up`); the control plane is Tailscale's. If tags are needed, re-tag the device per [`../guides/tailnet-tagging.md`](../guides/tailnet-tagging.md). The ACL is GitOps in `MNEMOCINE-ACL` and is **not** touched by a host rebuild.
-4. Confirm `tailscale status` shows kavure and kuaray before continuing — every later step reaches them over the tailnet.
+### 2.0 Blank disk to a booted CachyOS
 
-#### Verified storage layout (2026-11-03, live host)
+1. Download the desktop ISO from `https://mirror.cachyos.org/ISO/` or `cachyos.org/download`, then check it with `sha256sum -c <iso>.sha256` and `gpg --verify <iso>.sig <iso>` (key `882D CFE4 8E20 51D4 8E25 62AB F3B6 0748 8DB3 5A47`). Source: <https://wiki.cachyos.org/cachyos_basic/download/> (read 2026-12-10).
+2. Write it to USB (balenaEtcher, Ventoy or `dd`). Source: <https://wiki.cachyos.org/installation/installation_prepare/>.
+3. In firmware: UEFI mode, Secure Boot and CSM disabled. Source: <https://wiki.cachyos.org/installation/installation_on_root/>.
+4. **Unplug or do not touch the surviving data disks, above all the NAS disk (label `BACKUP`).** In the installer choose manual partitioning on the system disk only (originally the Kingston 500 GB NVMe).
+5. Create the ESP: 4096 MiB or more, FAT32, mount `/boot`, flag `boot`, bootloader **Limine** (the live host runs `limine`). Create `/` on the rest as Btrfs; the installer's default subvolumes are the same seven as in the table below (<https://wiki.cachyos.org/installation/filesystem/>).
+6. Create the user `edu` as the first user (it must get uid 1000, the NFS `anonuid`) and set the hostname to `Psicopompo`.
 
-Root filesystem is one partition with Btrfs subvolumes; the three data disks are **single-partition
-Btrfs mounted at the top level** (`subvolid 5`), so a rebuild only needs the mount, not subvolume
-creation. `nofail` on every data mount is deliberate: a missing disk must not block boot.
+**Verify:** after reboot, `id -u edu` prints `1000` and `findmnt -no FSTYPE /` prints `btrfs`.
+
+### 2.1 Data disks, packages and Tailscale
+
+1. Mount the data filesystems using the table below; if a disk survived, reuse it as-is and take the UUID from `sudo blkid` (do not reformat). Add the lines to `/etc/fstab`, then `sudo systemctl daemon-reload; and sudo mount -a`.
+2. Install the packages the later stages call (each name verified with `pacman -Qqo` on the live host, 2026-12-10; this is the recovery minimum, not the full desktop):
+
+   ```fish
+   sudo pacman -S --needed nfs-utils docker docker-compose nvidia-container-toolkit tailscale sops age restic rclone git github-cli rsync syncthing snapper etckeeper openssh ufw gnupg rust zenity jq fd ripgrep bat eza sd git-delta xh keepassxc smartmontools
+   ```
+
+3. Join the tailnet **by account login**: `sudo systemctl enable --now tailscaled; and sudo tailscale up`. The ACL is GitOps in `MNEMOCINE-ACL` and is **not** touched by a host rebuild. If tags are needed, see [`../guides/tailnet-tagging.md`](../guides/tailnet-tagging.md).
+4. **Give the new host the old address `100.82.51.112`.** It is hard-coded in the `/etc/fstab` of kavure, kuaray, ybytu and ybyra and in the registry, node-exporter, glances and ComfyUI compose files (`rg -l 100.82.51.112 /mnt/BACKUP/configs-homelab`). In the Tailscale admin console remove the dead machine, then edit the new machine's IPv4 address (<https://tailscale.com/docs/reference/ip-pool>, listed as beta; **not verified** on this tailnet).
+
+**Verify:** `tailscale ip -4` prints `100.82.51.112`, `tailscale status` shows kavure and kuaray, and `findmnt /mnt/BACKUP /mnt/NVME_PCI` lists both.
+
+#### Verified storage layout (2026-11-03, re-checked 2026-12-10)
+
+Root filesystem is one partition with Btrfs subvolumes; the four data disks are Btrfs mounted at the top level (`subvolid 5`), so a rebuild only needs the mount. `/mnt/NVME_PCI` is one filesystem over **two** partitions, `nvme1n1p5` and `nvme1n1p1`, the second holding no data (`btrfs filesystem show`, 2026-12-10); a single partition is enough when recreating it. `nofail` on every data mount is deliberate: a missing disk must not block boot.
 
 | Mount | Device | UUID | Subvolume | Options |
 |---|---|---|---|---|
@@ -90,36 +122,86 @@ with `blkid` instead of copying the one above.
 | Situation | Action |
 |---|---|
 | **NAS disk survived** | Mount it at `/mnt/BACKUP`; skip the download. |
-| **NAS disk lost** | After the age key and rclone credentials are available (§2.4), pull the off-site mirror: `rclone sync "gdrive:BACKUP MNEMOCINE" /mnt/BACKUP` (dry-run first with `--dry-run`). The rclone credentials (`RCLONE_GDRIVE_*`) are themselves in the SOPS store, so §2.4 comes first in this branch. |
-| **Google Drive unreachable** | `/mnt/BACKUP/configs-homelab/*` on kavure/kuaray clients and the GitHub repos are the surviving copies. See the warning in [`disaster-recovery.md`](disaster-recovery.md) §3. |
+| **NAS disk lost** | Format the replacement disk as Btrfs, mount it at `/mnt/BACKUP`, create the remote with `rclone config` (name `gdrive`, type `drive`, browser login; or reuse the values of `RCLONE_GDRIVE_*` from the SOPS store), then `rclone copy "gdrive:BACKUP MNEMOCINE" /mnt/BACKUP --dry-run` and again without the flag. Use `copy`, not `sync`: it never deletes. The full restore is **not verified**; listing the remote works (2026-12-10). |
+| **Google Drive unreachable and NAS lost** | What is left: GitHub (`MNEMOCINE-OPS`, `MNEMOCINE-CONFIGS` as of 2026-12-04) and the vault on kuaray at `/home/kuaray/agentic-ai`. kavure and kuaray only **mount** the NAS; they hold no copy of it. |
+
+**Verify:** `eza /mnt/BACKUP` shows `configs-homelab`, `agentic-ai-server-psicopompo`, `repos` and `secrets-escrow`, and `restic -r /mnt/BACKUP/repos/restic/configs --insecure-no-password snapshots --latest 1` lists a snapshot (on 2026-12-10: `945e9904`, 05:40, 81.567 GiB).
+
+If a file in the mirror is damaged, take it from restic history into a scratch directory, never onto `/`: `restic -r /mnt/BACKUP/repos/restic/configs --insecure-no-password restore latest --target /home/edu/restore --include /mnt/BACKUP/configs-homelab/psicopompo` (**not verified**, no restore was run).
+
+### 2.2b Repositories and files
+
+Authenticate once with `gh auth login`, then clone in this order. Clone fresh; the mirror holds working files without `.git`.
+
+| Order | Repository (`ceduardorodrig/…`) | Clone to | Needed for |
+|---|---|---|---|
+| 1 | `MNEMOCINE-OPS` (private) | `/mnt/NVME_PCI/homelab/mnemocine-ops` | tools, systemd units, `inject-secrets` |
+| 2 | `SUMAENIMA-HUB` (private) | `/mnt/NVME_PCI/homelab/sumaenimahub/sumaenima-hub` and `…/sumaenimahub/arandu-sync-src` | GPU stack compose, `hl-arandu-sync` |
+| 3 | `KURURU-TAB3LITE-LINUX` (public) | `/mnt/NVME_PCI/homelab/kururu-tab3lite-linux` | source of the Wake-on-LAN relay |
+| 4 | `MNEMOCINE-CONFIGS` (private) | `/home/edu/restore/configs` | **only** if neither the NAS disk nor Drive is available |
+
+`MNEMOCINE-ACL` is not needed to rebuild a host. All other projects can be cloned afterwards.
+
+Restore the vault first, with the commands in [`disaster-recovery.md`](disaster-recovery.md) §3 step 4 (source `/mnt/BACKUP/agentic-ai-server-psicopompo/agentic-ai`, destination `/mnt/NVME_PCI/agentic-ai`). Then the files from the mirror:
+
+```fish
+set M /mnt/BACKUP/configs-homelab/psicopompo
+mkdir -p /home/edu/homelab /home/edu/.config/rclone /home/edu/restore
+for p in comfyui dockerproxy glances node-exporter promtail registry
+    rsync -a $M/homelab/$p /home/edu/homelab/
+end
+rsync -a $M/homelab/autoheal $M/homelab/watchtower /mnt/NVME_PCI/homelab/
+rsync -a $M/rclone/ /home/edu/.config/rclone/
+git clone /mnt/BACKUP/repos/git/etckeeper-psicopompo.git /home/edu/restore/etc
+```
+
+`/home/edu/restore/etc` is the old `/etc` (last commit 2026-12-09). Copy single files from it, never the whole tree: `docker/daemon.json`, `default/limine` (kernel parameters, including the NVIDIA ones), `sudoers.d/99-edu-homelab`, `wol-relay.env`, `systemd/system/hl-wol-relay.service` and its `.d/`, `systemd/system/hl-arandu-sync.service.d/hub-repo.conf`. The same golden files are under `$M/golden/etc/`. After editing `default/limine`, regenerate the boot entries as the CachyOS Limine documentation describes (**not verified**). Scripts that were in `/usr/local/bin` are under `$M/bin/`; the installer in §2.6 replaces the versioned ones.
+
+Syncthing: `$M/syncthing/` holds `cert.pem` and `key.pem` (the device identity) but no current `config.xml`. With Syncthing stopped, copy the two files to `~/.local/state/syncthing/`, start it, and re-add the folders per [`../services/syncthing.md`](../services/syncthing.md) (**not verified**).
+
+**Verify:** `test -f /mnt/NVME_PCI/agentic-ai/AGENTS.md; and echo OK` and `eza /home/edu/homelab` lists the six projects.
 
 ### 2.3 NFS exports
 
 1. Restore `/etc/exports` (from `configs-homelab/psicopompo` or the etckeeper repo). The NAS mirror copy is `configs-homelab/psicopompo/golden/etc/exports`. Live set on 2026-11-26 (`exportfs -s`): `/mnt/BACKUP/{media/music,media/books,configs-homelab,repos/git}`, `/mnt/BACKUP/{sumaenima,zomboid,minecraft,n8n,valheim,monitoring,miracena}-server-kavure` and `/mnt/SSD_SATA/scryfall-mirror`, scoped to tailnet addresses.
 2. `sudo exportfs -arv`, then `sudo systemctl enable --now nfs-server`.
-3. Client mounts must keep `soft` (never `hard` — see [`../AGENTS.md`](../AGENTS.md)). Verify from kavure/kuaray: `findmnt -n -o FSTYPE /mnt/nas | rg nfs`.
+3. Client mounts must keep `soft` (never `hard` — see [`../AGENTS.md`](../AGENTS.md)).
+
+**Verify:** `sudo exportfs -v` lists the paths, and `ssh kavure@kavure findmnt -no SOURCE,FSTYPE /srv/backup-configs` prints `100.82.51.112:/mnt/BACKUP/configs-homelab nfs4`.
 
 ### 2.4 Secrets
 
-1. On a host holding an age key (kavure, or the cold copy), decrypt the store and confirm it opens: `sops -d mnemocine/secrets.enc.env >/dev/null && echo OK` (never print the output).
-2. Place the age key on the rebuilt psicopompo at `~/.config/sops/age/keys.txt` (`0600`, owner `edu`) **only if** you intend psicopompo to be a recipient again; otherwise keep decrypting from kavure and re-add psicopompo's new key as a recipient later.
-3. If the psicopompo recipient changed, update **both** copies of the rules and verify the recipient count, per [`../guides/secrets-centralizados.md`](../guides/secrets-centralizados.md) (HB-072).
-4. Repopulate per-service credentials with `provisioning/scripts/inject-secrets --dry-run`, then without the flag, from a clone of the private repository `MNEMOCINE-OPS` (versioned 2026-11-27, PR #30, tested with synthetic data; remote hosts not yet exercised). It needs `sops`, the age key and SSH to the targets. The older copies `/mnt/NVME_PCI/secrets/inject-secrets.{sh,py}` remain on the NVMe disk only. Fallback by hand: the table in [`../guides/secrets-centralizados.md`](../guides/secrets-centralizados.md).
+1. Get an age key onto the new host, using the first source that works.
+
+   | Source | Command | State |
+   |---|---|---|
+   | kavure alive | `mkdir -p ~/.config/sops/age; and scp -p kavure@kavure:.config/sops/age/keys.txt ~/.config/sops/age/keys.txt` | key file present, `0600` (checked 2026-12-10); copy **not verified** |
+   | Escrow file (NAS or Drive) | `rclone copy "gdrive:BACKUP MNEMOCINE/secrets-escrow" /home/edu/restore/escrow` (skip if the NAS survived: `/mnt/BACKUP/secrets-escrow`), then `mkdir -p ~/.config/sops/age; and gpg --output ~/.config/sops/age/keys.txt --decrypt /home/edu/restore/escrow/age-keys-2026-11-23.gpg; and chmod 600 ~/.config/sops/age/keys.txt` | file present on both; `age-keys-escrow.sh verify` passed 2026-11-23; this restore **not verified** |
+   | KeePass | Fetch `AlgoAqui.kdbx` from `ybytu:/home/ubuntu/keepass/`, kuaray `~/Default/`, or `secrets-escrow/keepass/`; open it and save the attachment of `Mnemocine · SOPS age key (cold)` to the same path, mode `0600` | database present in those places; **attachment not verified** |
+
+2. Get the store (ciphertext) if the vault is not restored yet: kavure `~/.config/mnemocine/secrets.enc.env`, kuaray `~/agentic-ai/mnemocine/secrets.enc.env`, or Drive `BACKUP MNEMOCINE/agentic-ai-server-psicopompo/agentic-ai/mnemocine/secrets.enc.env`.
+3. **Verify** (prints a line count, never a value): `sops -d /mnt/NVME_PCI/agentic-ai/mnemocine/secrets.enc.env | wc -l` (174 on 2026-12-06). A rebuilt host can keep the restored key; if you generate a new one, update **both** copies of the rules and verify the recipient count, per [`../guides/secrets-centralizados.md`](../guides/secrets-centralizados.md) (HB-072).
+4. After the repositories are cloned, repopulate per-service credentials: `/mnt/NVME_PCI/homelab/mnemocine-ops/provisioning/scripts/inject-secrets --dry-run`, then without the flag (on `origin/main` at `31d70e1`; the real injection is **not verified**). It needs `sops`, the age key and SSH to the targets. Fallback by hand: the table in [`../guides/secrets-centralizados.md`](../guides/secrets-centralizados.md).
 
 ### 2.5 Docker and Swarm
 
-1. Install Docker; **do not** set `"live-restore": true` (breaks Swarm — [`../AGENTS.md`](../AGENTS.md)).
-2. On **kavure** (manager): remove the dead worker entry — `docker node rm Psicopompo` — then rejoin the rebuilt host with the worker join token (`docker swarm join-token worker` on the manager).
-3. Re-label the node `role=gpu` (the GPU services are constrained by that label).
-4. Restore the compose projects to `/home/edu/homelab/*/` from the NAS mirror or the private `MNEMOCINE-CONFIGS` git repo (`MNEMOCINE` is the public documentation repo), then `docker compose up -d` per project. The private registry (`registry:3`, port 5000) is the image source for Swarm deploys, so bring it up first.
+1. Restore `/etc/docker/daemon.json` from `/home/edu/restore/etc/docker/daemon.json` (it sets `data-root` to `/mnt/NVME_PCI/docker-data` and the NVIDIA runtime). **Do not** add `"live-restore": true` (breaks Swarm — [`../AGENTS.md`](../AGENTS.md)). Then `sudo systemctl enable --now docker; and sudo usermod -aG docker edu` and log in again.
+2. On **kavure** (manager): `docker node rm --force Psicopompo`, then `docker swarm join-token worker` and run the printed command on the new host. No node label is needed.
+3. Recreate the registry credentials and key, which are not backed up, per [`../guides/docker-registry.md`](../guides/docker-registry.md). Registry images lived in `/mnt/NVME_PCI/registry`; if that disk was lost, rebuild and push them.
+4. Start the registry first, then the rest: `cd /home/edu/homelab/registry; and docker compose up -d`, and the same in each of the other project directories plus `/mnt/NVME_PCI/homelab/autoheal` and `…/watchtower`. The GPU stack is `sumaenima-hub/provisioning/stacks/gpu.yml`.
+
+**Verify:** `ssh kavure@kavure docker node ls` shows `Psicopompo Ready Active`, and `docker ps --filter health=unhealthy -q` prints nothing.
 
 ### 2.6 Operational layer — `MNEMOCINE-OPS`
 
 Without this layer there are **no timers** and the backup circuit does not exist.
 
+**Before `--units`:** it enables the backup timers. Make sure §2.2 is complete, because the off-site job runs `rclone sync` from `/mnt/BACKUP` and would mirror a half-restored disk over Google Drive. Disable it and the Git push right after installing, and re-enable them only after §3: `sudo systemctl disable --now hl-rclone-gdrive-backup.timer hl-configs-git-push.timer`.
+
+**Three timers are missing from `origin/main`** (checked 2026-12-10, `31d70e1`): `HOST_TIMERS[psicopompo]` lists 23, the live host has 26 enabled. The fix (commit `4a39aca`) exists only in a local branch, `hb-133/units-dropins`, on the old disk. Until it is pushed, enable `hl-kuma-backup.timer`, `hl-lesson-harvest.timer` and `hl-ntfy-metrics.timer` by hand; their unit files are in `/home/edu/restore/etc/systemd/system/`.
+
 ```bash
-git clone https://github.com/ceduardorodrig/MNEMOCINE-OPS ~/homelab/mnemocine-ops
-cd ~/homelab/mnemocine-ops/provisioning/scripts
+cd /mnt/NVME_PCI/homelab/mnemocine-ops/provisioning/scripts
 ./install-homelab-tools.sh --list      # what exists and where
 ./install-homelab-tools.sh --check     # what is out of sync
 ./install-homelab-tools.sh --all       # install the tools (Rust tools are compiled on psicopompo, the build node)
@@ -145,6 +227,10 @@ Not covered by the installer: the drop-in `hl-arandu-sync.service.d/hub-repo.con
 Arandu source clone) and `hl-wol-relay.service`, which belongs to `KURURU-TAB3LITE-LINUX`.
 `hl-infer.service` is installed but must be enabled by hand (it is a service, not a timer).
 
+Restore both from `/home/edu/restore/etc` (§2.2b). The relay also needs `/etc/wol-relay.env` and its binary: `/usr/local/bin/wol-relay` is a symlink to `kururu-wake`, so copy that script from the mirror `bin/` or install it from the Kururu repository, then `sudo systemctl daemon-reload; and sudo systemctl enable --now hl-wol-relay hl-infer`.
+
+**Verify:** `systemctl list-unit-files 'hl-*.timer' --state=enabled --no-legend | wc -l` prints `26` (24 while the two timers above are still disabled), and `systemctl is-active hl-wol-relay hl-infer nfs-server docker` prints `active` four times.
+
 ## 3. Restarting the backup circuit — strict order
 
 All backup units use `RequiresMountsFor=/mnt/BACKUP`, so the NAS mount comes first. Start them **manually once, in this order**, and check the health stamp after each:
@@ -167,7 +253,7 @@ Run these from **another host** where possible (test as the end user — [`../..
 
 - [ ] `tailscale status` shows psicopompo online; `tailscale ping psicopompo` answers.
 - [ ] From kavure/kuaray: the NFS mounts are `nfs` and writable as uid 1000.
-- [ ] `docker node ls` (on kavure) shows psicopompo `Ready`, `role=gpu`.
+- [ ] `docker node ls` (on kavure) shows psicopompo `Ready`.
 - [ ] `docker ps` on psicopompo: containers `healthy`; the registry answers on `100.82.51.112:5000`.
 - [ ] Every stamp in §3 is **younger than 26 h** and Prometheus's `BackupNotRun` is not firing for psicopompo.
 - [ ] `stenio --health` reports the backup chain **Intact**.
@@ -184,6 +270,8 @@ Run these from **another host** where possible (test as the end user — [`../..
 | ~~`inject-secrets.sh` (and its `.py`) unversioned and not mirrored~~ — **closed 2026-11-27**: ported to `MNEMOCINE-OPS` `provisioning/scripts/inject-secrets` (§2.4); never exercised against remote hosts | HB-065 |
 | No second, independent freshness witness for the off-site pipeline | HB-066 |
 | No failover for the NFS exports (rebuild is the only path) | HB-067 |
+| Items in the private risk note (2026-12-10) | not yet filed |
+| Steps marked **not verified**: ISO install, Tailscale address change, Drive restore, restic restore, key restore from escrow or KeePass, Limine regeneration, Syncthing identity restore, Swarm rejoin | HB-065 |
 | **The runbook was never executed** — the only remaining blocker to closing HB-065 | run it in a recovery drill |
 
 ## References

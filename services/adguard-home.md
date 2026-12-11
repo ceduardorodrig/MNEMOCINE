@@ -17,15 +17,16 @@ Runs **exclusively as a Docker container**. There is no bare-metal host daemon:
 
 | Specification | Parameter |
 |---|---|
-| Container Name | `adguardhome` (`adguard/adguardhome:latest`, `restart: unless-stopped`) |
+| Container Name | `adguardhome` (`adguard/adguardhome:latest`, `restart: always`) |
 | Configuration Volume | `/var/lib/docker/volumes/adguard_conf/_data/AdGuardHome.yaml` |
 | Working Data | `/var/lib/docker/volumes/adguard_workdir/_data/` (`querylog.json`, `stats.db`, `filters/`) |
+| Restart policy, re-measured 2026-12-06 | `always` — `ssh root@ybytu docker inspect adguardhome --format '{{.HostConfig.RestartPolicy.Name}}'` → `always`; this table said `unless-stopped` |
 | Compose Manifest | Defined in `/home/ubuntu/homelab/adguardhome/compose.yml` |
 
 ## Network Role — Co-Resolver in Tailscale Parallel Race
 
 Serves in **parallel** alongside [`Pi-hole`](pihole.md) (architecture detailed in [`network/dns.md`](../network/dns.md)):
-Tailscale MagicDNS forwards incoming queries to both resolvers **concurrently**, consuming whichever response arrives first. AdGuard is an **active resolving peer, not merely a passive failover target**: empirical measurements show AdGuard wins resolution races whenever it holds a cached record that Pi-hole misses.
+Tailscale MagicDNS forwards incoming queries to both resolvers **concurrently**, consuming whichever response arrives first. AdGuard therefore receives every query and answers **50–100 ms after** the client has already been served by Pi-hole: 200–264 ms cold against 144–196 ms, cached 19–41 ms against 0–1 ms (`dig +time=4 +tries=1` on disjoint cold names, 2026-12-06). The duplicate is real — the same names appear in AdGuard's querylog in the same second as the client's query, upstream `tcp://100.124.146.77:5053`, `Elapsed` 191–197 ms — and it is discarded.
 
 > **Bind change (2026-10-13).** The container publishes DNS on the **tailnet IP + loopback only**
 > (see *DNS Port* above). The race reaches AdGuard at `100.115.253.109:53` (unchanged); the change
@@ -36,10 +37,12 @@ Tailscale MagicDNS forwards incoming queries to both resolvers **concurrently**,
 
 | Metric | Pi-hole (kavure) | AdGuard (ybytu) |
 |---|---|---|
-| Latency (Warm Cache) | ~2 ms (Gigabit LAN, local cache) | ~66 ms (Oracle Cloud transit) |
-| Wins when **both** have cache hit | ✅ (2 ms ≪ 66 ms) | — |
-| Wins when **only AdGuard** hits cache | — (~290 ms cold recursion) | ✅ (35–92 ms) |
-| Query Volume | ~85k queries / 24h | ~79k queries / 24h (receives all dual-dispatched races) |
+| Latency, cold (2026-12-06) | **144–196 ms** | **200–264 ms** — `dig +time=4 +tries=1`, four disjoint names each |
+| Latency, cached (2026-12-06) | **0–1 ms** | **19–41 ms** |
+| Round trip on the tailnet | — | ~76 ms (`tailscale ping -c 1`, 2026-12-04) |
+| Wins the race | ✅ on every cold name measured, by 50–100 ms | — |
+| Wins when **only AdGuard** hits cache | — (cold recursion 144–196 ms) | **not verified** — the 2026-10-06 pairing (8 of 25 wins at 35–92 ms) was never re-run |
+| Query Volume | ~85k queries / 24h (2026-12-04) | ~79k queries / 24h (2026-12-04; the log counts every dual-dispatched copy under one SNAT address) |
 
 ## Active Blocklists (9 Curated Lists)
 
@@ -76,7 +79,7 @@ tcp://100.124.146.77:5053    (kavure local recursive unbound instance)
 **Encrypted Upstream Fallback:** `fallback_dns = ['tls://9.9.9.9', 'tls://1.1.1.1']` (Quad9 and Cloudflare DNS-over-TLS).
 **Optimistic Caching:** `cache_optimistic: true` — serves expired cache records immediately while refreshing lookups asynchronously.
 
-> **Why TCP Transport is Enforced:** The UDP upstream path in dnsproxy exhibited intermittent timeouts over cross-cloud links due to a known AdGuard Home UDP bug (issues #7628, #7346). Forwarding over `tcp://` provides consistent 100% resolution success.
+> **Why TCP Transport is Enforced:** The UDP upstream path in dnsproxy exhibited intermittent timeouts over cross-cloud links due to a known AdGuard Home UDP bug (issues #7628, #7346). TCP removed that class of failure — it did **not** make the path reliable: the same `tcp://100.124.146.77:5053` exchange still times out (30 `i/o timeout` lines in 30 min, 2026-12-06; `network/dns.md` § *AdGuard's upstream*), so "100% resolution success" is not a claim this host supports.
 
 ### WAN Outage Resilience Hardening (2026-10-15)
 

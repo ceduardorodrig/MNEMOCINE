@@ -1,0 +1,110 @@
+// acl-ports.expected.hujson — THE COMMITTED PORT LIST.
+//
+// One entry per grant, in policy order, holding exactly the `ip` array that
+// grant is allowed to carry. `contrib/check-ports.sh` diffs this file against
+// `policy.hujson` on every PR and before every apply, and FAILS on:
+//   • a port added to any grant      (the case seven deny sentinels missed)
+//   • a port removed from any grant
+//   • a whole grant added or removed (a new grant is a new entry)
+//   • a port range on the server plane (tcp/udp `a-b` between tag:server)
+//
+// WHY A FILE AND NOT `tests`: the vendor's test destination is `host:port` with
+// "port a single numeric port" — no ranges, no `*`
+// (https://tailscale.com/kb/1337/policy-syntax § Tests). "No port beyond this
+// set" is therefore not expressible in `tests`; this file is where it lives.
+//
+// HOW TO CHANGE IT (the only legal way):
+//   1. put the listener in `mnemocine/network/ports.md` with its owning host;
+//   2. edit `policy.hujson` and this file in the SAME commit;
+//   3. the PR diff then shows the widening in two places a reviewer reads.
+// Editing only this file to silence the check is the one thing this guard
+// cannot stop — the review diff is the control for that, and the workflow runs
+// the check BEFORE the apply, so a silent widening cannot reach the tailnet.
+[
+	// (1) members + the desk → the catalogue. `tcp:3003` Homepage and
+	// `tcp:8446` Frappe are the two entries v5 adds; both were measured
+	// listening on the tailnet IP (`ss -lntp`).
+	{"src": ["autogroup:member", "psicopompo"], "dst": ["tag:server"],
+	 "ip": ["tcp:18554", "tcp:18555", "tcp:25565", "tcp:3000", "tcp:3001",
+	        "tcp:3002", "tcp:3003", "tcp:3030", "tcp:3100", "tcp:443",
+	        "tcp:4533", "tcp:47992", "tcp:5030", "tcp:5053", "tcp:5678",
+	        "tcp:61208", "tcp:80", "tcp:8000", "tcp:8080", "tcp:8082",
+	        "tcp:8083", "tcp:8085", "tcp:81", "tcp:8123", "tcp:8188",
+	        "tcp:8191", "tcp:8265", "tcp:8384", "tcp:8444", "tcp:8446",
+	        "tcp:8686", "tcp:9090", "tcp:9091", "tcp:9093", "tcp:9095",
+	        "tcp:9096", "tcp:9097", "tcp:9696",
+	        "udp:16261-16262", "udp:24454", "udp:2456-2458", "udp:25565",
+	        "udp:53", "udp:9777"]},
+	// (1b) shared players → the game ports
+	{"src": ["autogroup:shared"], "dst": ["tag:server"],
+	 "ip": ["tcp:25565", "udp:16261-16262", "udp:24454", "udp:2456-2458"]},
+	// (1c) members → the public Funnel nodes
+	{"src": ["autogroup:member"], "dst": ["tag:edge"],
+	 "ip": ["tcp:10000", "tcp:443", "tcp:8443"]},
+	// (1d) the desk → the Stenio ledger on kavure
+	{"src": ["psicopompo"], "dst": ["kavure"], "ip": ["tcp:8443"]},
+	// (2) exit node
+	{"src": ["autogroup:member"], "dst": ["autogroup:internet"], "ip": ["*"]},
+	// (3) the LAN behind the subnet router
+	{"src": ["autogroup:member"], "dst": ["192.168.3.0/24"], "ip": ["*"]},
+	// (4) monitoring scrapes the exporters
+	{"src": ["tag:monitoring"], "dst": ["tag:server"],
+	 "ip": ["tcp:5678", "tcp:9095", "tcp:9100"]},
+	// (4b) promtail → Loki
+	{"src": ["tag:server"], "dst": ["tag:monitoring"], "ip": ["tcp:3100"]},
+	// (5) THE CLOSED SERVER PLANE — the grant this whole file exists for
+	{"src": ["tag:server"], "dst": ["tag:server"],
+	 "ip": ["58:*", "icmp:*", "tcp:22", "tcp:22000", "tcp:2377",
+	        "tcp:7946", "udp:22000", "udp:4789", "udp:7946"]},
+	// (5a) Homepage → docker-socket-proxy
+	{"src": ["tag:monitoring"], "dst": ["tag:server"], "ip": ["tcp:2375"]},
+	// (5b) NFS, one destination
+	{"src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:2049"]},
+	// (5c) registry, one destination
+	{"src": ["tag:server", "tag:monitoring", "ybytu"], "dst": ["psicopompo"],
+	 "ip": ["tcp:5000"]},
+	// (5d) the two probers → the catalogue on the server side
+	{"src": ["tag:monitoring", "ybytu"], "dst": ["tag:server"],
+	 "ip": ["tcp:3000", "tcp:3001", "tcp:3002", "tcp:3030", "tcp:3100",
+	        "tcp:4533", "tcp:47992", "tcp:5030", "tcp:5678", "tcp:61208",
+	        "tcp:80", "tcp:8000", "tcp:8080", "tcp:8083", "tcp:8085",
+	        "tcp:81", "tcp:8123", "tcp:8188", "tcp:8191", "tcp:8265",
+	        "tcp:8384", "tcp:8444", "tcp:8446", "tcp:8686", "tcp:9090",
+	        "tcp:9091", "tcp:9092", "tcp:9093", "tcp:9095", "tcp:9096",
+	        "tcp:9097", "tcp:9098", "tcp:9099", "tcp:9696"]},
+	// (5e) peer-relay underlay
+	{"src": ["tag:server"], "dst": ["kavure", "ybytu"],
+	 "ip": ["tcp:40000", "udp:40000"]},
+	// (5f) service-to-service, five destinations
+	{"src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:9090"]},
+	{"src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:11434"]},
+	{"src": ["tag:server"], "dst": ["kavure"], "ip": ["tcp:5053"]},
+	{"src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8083"]},
+	{"src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8443"]},
+	// (6) SSH network path for admins
+	{"src": ["autogroup:admin"], "dst": ["tag:server"], "ip": ["tcp:22"]},
+	// (7) a member's own devices
+	{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+	// (7b) member ↔ member — RESIDUAL EXPOSURE, see the spec §6
+	{"src": ["autogroup:member"], "dst": ["autogroup:member"], "ip": ["*"]},
+	// (8) DNS — the classic breaker
+	{"src": ["autogroup:member", "autogroup:tagged"], "dst": ["kavure", "ybytu"],
+	 "ip": ["tcp:53", "udp:53"]},
+	// (9) Syncthing transport
+	{"src": ["autogroup:member"], "dst": ["tag:server"],
+	 "ip": ["tcp:22000", "udp:22000"]},
+	// (10) WoL dispatcher → the member relay
+	{"src": ["tag:server"], "dst": ["autogroup:member"], "ip": ["tcp:9096"]},
+	// (10) server admin → kururu SSH
+	{"src": ["tag:server"], "dst": ["kururu"], "ip": ["tcp:22"]},
+	// (10b) Prometheus → kururu's node_exporter
+	{"src": ["tag:monitoring"], "dst": ["kururu"], "ip": ["tcp:9100"]},
+	// (11) Homepage → the Funnel node
+	{"src": ["tag:server"], "dst": ["tag:edge"], "ip": ["tcp:443"]},
+	// (12) KDE Connect, both directions
+	{"src": ["tag:server"], "dst": ["autogroup:member"], "ip": ["tcp:1716", "udp:1716"]},
+	{"src": ["autogroup:member"], "dst": ["tag:server"], "ip": ["tcp:1716", "udp:1716"]},
+	// (13) peer-relay capability — app-level, no `ip`; kept as an entry so a
+	// deletion is a visible diff too.
+	{"src": ["autogroup:member", "autogroup:tagged"], "dst": ["ybytu", "kavure"], "ip": []},
+]

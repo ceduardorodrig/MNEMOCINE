@@ -1,0 +1,831 @@
+{
+  "tagOwners": {
+    "tag:server": [
+      "autogroup:admin"
+    ],
+    "tag:edge": [
+      "autogroup:admin"
+    ],
+    "tag:subnet-router": [
+      "autogroup:admin"
+    ],
+    "tag:exit-node": [
+      "autogroup:admin"
+    ],
+    "tag:monitoring": [
+      "autogroup:admin"
+    ],
+    "tag:registry": [
+      "autogroup:admin"
+    ]
+  },
+  "hosts": {
+    "psicopompo": "100.82.51.112",
+    "kavure": "100.124.146.77",
+    "kuaray": "100.94.209.99",
+    "ybytu": "100.115.253.109",
+    "kururu": "100.127.188.45"
+  },
+  "grants": [
+    {
+      "src": [
+        "autogroup:member",
+        "psicopompo"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:80",
+        "tcp:443",
+        "tcp:3000",
+        "tcp:3001",
+        "tcp:3002",
+        "tcp:3003",
+        "tcp:4533",
+        "tcp:5053",
+        "tcp:5678",
+        "tcp:8000",
+        "tcp:8080",
+        "tcp:8082",
+        "tcp:8083",
+        "tcp:8123",
+        "tcp:8188",
+        "tcp:8384",
+        "tcp:8444",
+        "tcp:8446",
+        "tcp:8686",
+        "tcp:9090",
+        "tcp:9091",
+        "tcp:9093",
+        "tcp:9095",
+        "tcp:9096",
+        "tcp:9097",
+        "tcp:9696",
+        "tcp:18554",
+        "tcp:18555",
+        "tcp:25565",
+        "tcp:61208",
+        "udp:53",
+        "udp:25565",
+        "udp:24454",
+        "udp:2456-2458",
+        "udp:16261-16262",
+        "tcp:47992",
+        "udp:9777",
+        "tcp:3100",
+        "tcp:81",
+        "tcp:5030",
+        "tcp:8191",
+        "tcp:8265",
+        "tcp:3030",
+        "tcp:8085"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:shared"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:25565",
+        "udp:24454",
+        "udp:2456-2458",
+        "udp:16261-16262"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:edge"
+      ],
+      "ip": [
+        "tcp:443",
+        "tcp:8443",
+        "tcp:10000"
+      ]
+    },
+    {
+      "src": [
+        "psicopompo"
+      ],
+      "dst": [
+        "kavure"
+      ],
+      "ip": [
+        "tcp:8443"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "autogroup:internet"
+      ],
+      "ip": [
+        "*"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "192.168.3.0/24"
+      ],
+      "ip": [
+        "*"
+      ]
+    },
+    {
+      "src": [
+        "tag:monitoring"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:9100",
+        "tcp:9095",
+        "tcp:5678"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "tag:monitoring"
+      ],
+      "ip": [
+        "tcp:3100"
+      ]
+    },
+    {
+      "src": [
+        "tag:server",
+        "tag:monitoring"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:22",
+        "tcp:2377",
+        "tcp:7946",
+        "udp:7946",
+        "udp:4789",
+        "tcp:22000",
+        "udp:22000",
+        "icmp:*",
+        "58:*",
+        "tcp:1-2374"
+      ]
+    },
+    {
+      "src": [
+        "tag:monitoring"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:2375"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "psicopompo"
+      ],
+      "ip": [
+        "tcp:2049"
+      ]
+    },
+    {
+      "src": [
+        "tag:server",
+        "tag:monitoring",
+        "ybytu"
+      ],
+      "dst": [
+        "psicopompo"
+      ],
+      "ip": [
+        "tcp:5000"
+      ]
+    },
+    {
+      "src": [
+        "tag:monitoring",
+        "ybytu"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:80",
+        "tcp:81",
+        "tcp:3000",
+        "tcp:3001",
+        "tcp:3002",
+        "tcp:3030",
+        "tcp:3100",
+        "tcp:4533",
+        "tcp:47992",
+        "tcp:5030",
+        "tcp:5678",
+        "tcp:8000",
+        "tcp:8080",
+        "tcp:8083",
+        "tcp:8085",
+        "tcp:8123",
+        "tcp:8188",
+        "tcp:8191",
+        "tcp:8265",
+        "tcp:8384",
+        "tcp:8444",
+        "tcp:8446",
+        "tcp:8686",
+        "tcp:9090",
+        "tcp:9091",
+        "tcp:9092",
+        "tcp:9093",
+        "tcp:9095",
+        "tcp:9096",
+        "tcp:9097",
+        "tcp:9098",
+        "tcp:9099",
+        "tcp:9696",
+        "tcp:61208"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "kavure",
+        "ybytu"
+      ],
+      "ip": [
+        "tcp:40000",
+        "udp:40000"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "psicopompo"
+      ],
+      "ip": [
+        "tcp:9090"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "psicopompo"
+      ],
+      "ip": [
+        "tcp:11434"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "kavure"
+      ],
+      "ip": [
+        "tcp:5053"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "ybytu"
+      ],
+      "ip": [
+        "tcp:8083"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "ybytu"
+      ],
+      "ip": [
+        "tcp:8443"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:admin"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:22"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "autogroup:self"
+      ],
+      "ip": [
+        "*"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "autogroup:member"
+      ],
+      "ip": [
+        "*"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member",
+        "autogroup:tagged"
+      ],
+      "dst": [
+        "kavure",
+        "ybytu"
+      ],
+      "ip": [
+        "udp:53",
+        "tcp:53"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:22000",
+        "udp:22000"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "autogroup:member"
+      ],
+      "ip": [
+        "tcp:9096"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "kururu"
+      ],
+      "ip": [
+        "tcp:22"
+      ]
+    },
+    {
+      "src": [
+        "tag:monitoring"
+      ],
+      "dst": [
+        "kururu"
+      ],
+      "ip": [
+        "tcp:9100"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "tag:edge"
+      ],
+      "ip": [
+        "tcp:443"
+      ]
+    },
+    {
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "autogroup:member"
+      ],
+      "ip": [
+        "tcp:1716",
+        "udp:1716"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "ip": [
+        "tcp:1716",
+        "udp:1716"
+      ]
+    },
+    {
+      "src": [
+        "autogroup:member",
+        "autogroup:tagged"
+      ],
+      "dst": [
+        "ybytu",
+        "kavure"
+      ],
+      "app": {
+        "tailscale.com/cap/relay": []
+      }
+    }
+  ],
+  "autoApprovers": {
+    "routes": {
+      "192.168.3.0/24": [
+        "autogroup:admin",
+        "ceduardorodrig@gmail.com"
+      ]
+    }
+  },
+  "ssh": [
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:member"
+      ],
+      "dst": [
+        "autogroup:self"
+      ],
+      "users": [
+        "autogroup:nonroot",
+        "root"
+      ]
+    },
+    {
+      "action": "check",
+      "src": [
+        "autogroup:admin"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "users": [
+        "root"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "autogroup:admin"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "users": [
+        "autogroup:nonroot"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "tag:server"
+      ],
+      "dst": [
+        "tag:server"
+      ],
+      "users": [
+        "autogroup:nonroot",
+        "root"
+      ]
+    }
+  ],
+  "nodeAttrs": [
+    {
+      "target": [
+        "tag:edge"
+      ],
+      "attr": [
+        "funnel"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:8384",
+        "tag:server:47992",
+        "tag:server:9095",
+        "tag:server:8188",
+        "tag:server:61208",
+        "tag:server:9090",
+        "tag:server:80",
+        "tag:server:443",
+        "tag:server:3000",
+        "tag:server:3001",
+        "tag:server:3002",
+        "tag:server:3100",
+        "tag:server:4533",
+        "tag:server:5678",
+        "tag:server:8000",
+        "tag:server:8080",
+        "tag:server:8083",
+        "tag:server:8123",
+        "tag:server:8444",
+        "tag:server:9091",
+        "tag:server:9093",
+        "tag:server:9096",
+        "tag:server:9097",
+        "tag:server:3030",
+        "tag:server:5030",
+        "tag:server:8085",
+        "tag:server:81",
+        "tag:server:8191",
+        "tag:server:8265",
+        "tag:server:8686",
+        "tag:server:9696",
+        "tag:server:8082"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "udp",
+      "accept": [
+        "tag:server:25565",
+        "tag:server:24454",
+        "tag:server:2456",
+        "tag:server:16261",
+        "tag:server:9777"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "accept": [
+        "tag:edge:443",
+        "tag:edge:8443",
+        "tag:edge:10000"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:22"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "accept": [
+        "192.168.3.1:22"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "accept": [
+        "198.51.100.8:22"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "udp",
+      "accept": [
+        "kavure:53",
+        "ybytu:53"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "tcp",
+      "accept": [
+        "kavure:53",
+        "ybytu:53"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "proto": "udp",
+      "accept": [
+        "kavure:53",
+        "ybytu:53"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "proto": "tcp",
+      "accept": [
+        "kavure:53",
+        "ybytu:53"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:22000"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "udp",
+      "accept": [
+        "tag:server:22000"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:1716"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "proto": "udp",
+      "accept": [
+        "tag:server:1716"
+      ]
+    },
+    {
+      "src": "psicopompo",
+      "proto": "tcp",
+      "accept": [
+        "kavure:3003",
+        "kuaray:81",
+        "kuaray:8085"
+      ]
+    },
+    {
+      "src": "psicopompo",
+      "proto": "tcp",
+      "accept": [
+        "kavure:8443"
+      ]
+    },
+    {
+      "src": "tag:monitoring",
+      "accept": [
+        "tag:server:9100",
+        "tag:server:9095",
+        "tag:server:5678"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "tag:monitoring:3100"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:22",
+        "tag:server:2377",
+        "tag:server:7946",
+        "tag:server:22000"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "proto": "udp",
+      "accept": [
+        "tag:server:7946",
+        "tag:server:4789",
+        "tag:server:22000"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "psicopompo:2049",
+        "psicopompo:5000"
+      ]
+    },
+    {
+      "src": "tag:monitoring",
+      "proto": "tcp",
+      "accept": [
+        "tag:server:2375"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "kururu:9096",
+        "kururu:22"
+      ]
+    },
+    {
+      "src": "tag:monitoring",
+      "accept": [
+        "kururu:9100"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "tag:edge:443"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "kavure:40000",
+        "ybytu:40000"
+      ]
+    },
+    {
+      "src": "tag:server",
+      "accept": [
+        "psicopompo:9090",
+        "psicopompo:11434",
+        "kavure:5053",
+        "ybytu:8083",
+        "ybytu:8443"
+      ]
+    },
+    {
+      "src": "tag:monitoring",
+      "proto": "tcp",
+      "accept": [
+        "kuaray:81",
+        "kavure:3002",
+        "kuaray:9091",
+        "kuaray:8085"
+      ]
+    },
+    {
+      "src": "ybytu",
+      "proto": "tcp",
+      "accept": [
+        "kuaray:81",
+        "psicopompo:5000",
+        "kuaray:8446"
+      ]
+    },
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "deny": [
+        "tag:server:2375",
+        "tag:server:2049",
+        "tag:registry:5000"
+      ]
+    },
+    {
+      "src": "kuaray",
+      "deny": [
+        "kavure:2375"
+      ]
+    }
+  ],
+  "sshTests": [
+    {
+      "src": "ceduardorodrig@gmail.com",
+      "dst": [
+        "ceduardorodrig@gmail.com"
+      ],
+      "accept": [
+        "edu",
+        "root"
+      ]
+    }
+  ]
+}

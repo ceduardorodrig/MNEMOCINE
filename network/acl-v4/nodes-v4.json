@@ -1,0 +1,101 @@
+[
+ {
+  "ip": "100.82.51.112",
+  "name": "Psicopompo",
+  "tags": [
+   "tag:registry",
+   "tag:server",
+   "tag:workstation"
+  ]
+ },
+ {
+  "ip": "100.127.188.45",
+  "name": "kururu",
+  "tags": []
+ },
+ {
+  "ip": "100.72.116.114",
+  "name": "DESKTOP-3J1Q05G",
+  "tags": []
+ },
+ {
+  "ip": "100.76.81.36",
+  "name": "A55 de Anna",
+  "tags": []
+ },
+ {
+  "ip": "100.66.224.34",
+  "name": "ybyra",
+  "tags": [
+   "tag:edge",
+   "tag:server"
+  ]
+ },
+ {
+  "ip": "100.106.106.95",
+  "name": "miracena",
+  "tags": [
+   "tag:edge"
+  ]
+ },
+ {
+  "ip": "100.94.209.99",
+  "name": "Kuaray",
+  "tags": [
+   "tag:server"
+  ]
+ },
+ {
+  "ip": "100.75.200.18",
+  "name": "sumaenima",
+  "tags": [
+   "tag:edge"
+  ]
+ },
+ {
+  "ip": "100.71.232.79",
+  "name": "Anansi",
+  "tags": []
+ },
+ {
+  "ip": "100.77.238.97",
+  "name": "Tab S10 FE de Izabele",
+  "tags": []
+ },
+ {
+  "ip": "100.71.31.1",
+  "name": "morfosear",
+  "tags": []
+ },
+ {
+  "ip": "100.89.208.75",
+  "name": "Pira-Nuya",
+  "tags": []
+ },
+ {
+  "ip": "100.115.253.109",
+  "name": "ybytu-vnic",
+  "tags": [
+   "tag:exit-node",
+   "tag:prober",
+   "tag:server"
+  ]
+ },
+ {
+  "ip": "100.124.146.77",
+  "name": "kavure",
+  "tags": [
+   "tag:edge",
+   "tag:exit-node",
+   "tag:monitoring",
+   "tag:prober",
+   "tag:server",
+   "tag:subnet-router"
+  ]
+ },
+ {
+  "ip": "100.79.220.54",
+  "name": "A73 de Izabele",
+  "tags": []
+ }
+]

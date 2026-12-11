@@ -170,7 +170,7 @@ host (Host network)
 ├── syncthing ──────────→ port 22000
 
 Native Services
-└── samba ──────────────→ ports 139, 445
+└── samba ──────────────→ ports 139, 445 (DECOMMISSIONED — no listener)
 ```
 
 ### Arr-Stack Pipeline Dependencies
@@ -190,6 +190,8 @@ graph LR
     end
 ```
 
+> **Verified 2026-12-04** (`docker ps` + `ss -lnt` on kuaray): the arr-stack matches — `prowlarr`, `flaresolverr`, `lidarr`, `transmission`, `soularr`, `slskd`, `vert` (`:3030`), `dockerproxy` (`:2375` on the tailnet IP and loopback) and the `autoheal-autoheal-1` container are running. `syncthing` listens on `*:22000`. **`samba` is not running**: `smbd`, `nmb` and `samba` are all `inactive` and nothing listens on `139`/`445` (the packages are still installed), so the native-services row above is decommissioned rather than active.
+
 ---
 
 ## Kavure
@@ -202,7 +204,7 @@ graph LR
 sae-net (Swarm overlay — Manager: kavure)
 ├── sae-core_db ──────────→ PostgreSQL 16 (pgvector), /srv/data/sumaenimahub/volumes/
 ├── sae-core_valkey ──────→ cache/broker
-├── sae-core_api ─────────→ FastAPI :9090 (published via overlay)
+├── sae-core_api ─────────→ FastAPI :9090 (overlay only — no published host port)
 ├── sae-core_umami-db ────→ PostgreSQL 15 (umami)
 ├── sae-core_backup ──────→ sentinel Borg (NFS → psicopompo /mnt/BACKUP/sumaenima-server-kavure/)
 └── sae-edge_* ───────────→ proxy/tunnel/umami (ybyra primary; kavure standby — label edge_backup=true)
@@ -219,6 +221,9 @@ ops_default
 ├── watchtower ──────────→ automatic image updates (schedule 03:00 BRT, auto cleanup)
 └── glances ─────────────→ port 61208
 ```
+
+> **Verified 2026-12-04** (`docker ps -a`, `docker network ls`, `ss -lunp` on kavure): the Swarm services above exist, `sae-core_api` publishes **no host port** (`Endpoint.Ports` empty) and `sae-edge_proxy` publishes `80/tcp` in `mode: host`. **`pz-server` is not running and has no container**: `/srv/data/zomboid/docker-compose.yml` still defines it (`danixu86/project-zomboid-dedicated-server`, `16261-16262/udp`, `27015/tcp`), but `docker ps -a` lists only `zomboid-panel`, nothing listens on those ports, and `hl-zomboid-restart.timer` is disabled — the game server does not come back on its own.
+> Networks present on the host and not drawn above: `valheim_default`, `minecraftserver_default`, `searxng_default`, `monitoring_default`, `n8n_default`, `aiostreams_default`, `comet_default`, `homepage_default`.
 
 ### Dependencies
 
@@ -242,10 +247,13 @@ graph LR
 | Originating Service | Hosting Node | Dependent Target | Remote Node | Communication Mechanism |
 |---|---|---|---|---|
 | Syncthing | psicopompo | ↔ Syncthing | kuaray | Direct Tailnet mTLS (port 22000) |
-| Homepage Dashboard | ybytu | → dockerproxy | psicopompo / kuaray / kavure | Encrypted Tailnet HTTP (`:2375`) |
+| Homepage Dashboard | **kavure** | → dockerproxy | psicopompo / Kuaray / ybytu / ybyra | Encrypted Tailnet HTTP (`:2375`) |
 | Sumænimá Frontend | ybyra (primary) / kavure (standby) | → Backend API | kavure | Swarm Overlay Mesh (`sae-net` :9090) |
 | Sumænimá GPU Workers | psicopompo | → Valkey / API | kavure | Swarm Overlay Mesh (`sae-net`) |
 | Off-Box Snapshots | kavure | → NAS Storage Target | psicopompo | NFSv4 over WireGuard Tailnet |
+
+> [!warning] Corrected 2026-12-04 — the dashboard moved, the row did not
+> Homepage left `ybytu` on 2026-11-18 (`HB-095`) and this row kept the old host. Measured today on kavure: `docker ps` → `homepage  ghcr.io/gethomepage/homepage:latest  100.124.146.77:3003->3000/tcp`, and `ss -lntp` → `100.124.146.77:3003` plus `127.0.0.1:3003`. The four remote nodes it reads over `:2375` are the `docker.yaml` entries (`psicopompo`, `Kuaray`, `ybytu`, `ybyra`) — **ybytu is a target of the dashboard, not the dashboard**. The same pass found that grant 1 in `policy.hujson:64-70` lists `tcp:3000`, `tcp:3001` and `tcp:3002` and **not** `tcp:3003`, so no member can open the dashboard at the address where it actually listens; `:3001` on kavure is now `zomboid-panel`. Full measurement and the port-collision table: [`tailnet-census.md`](tailnet-census.md) §5 and §9.1.
 
 ---
 

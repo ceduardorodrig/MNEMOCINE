@@ -137,9 +137,10 @@ persistent `moli serve` CDP endpoint (needed for Playwright/`connectOverCDP`), a
 
 **Partially decided by the test (2026-10-13):** for §a the **one-shot CLI** is enough (a screenshot +
 a DOM assertion per check) → **no `moli serve` daemon**, on **`psicopompo`**. The version is pinned
-(v1.1.17 + sha256). The binary was installed for the test and **removed** afterwards — the owner
-decided **not to provision it now**; it will be wired **when the Hub is next worked on** (see *Adoption
-plan* below). Persisting `moli serve` remains open for a future Playwright/`connectOverCDP` need.
+(v1.1.17 + sha256). The binary was **re-provisioned on 2026-10-14** after the test (HB-062 was
+archived as resolved); it is present at `~/.local/bin/moli` and will be wired **when the Hub is next
+worked on** (see *Adoption plan* below). Persisting `moli serve` remains open for a future
+Playwright/`connectOverCDP` need.
 
 ## Acceptance criterion
 
@@ -246,11 +247,12 @@ UI rendered** (menus, canvas, Run panel). That is precisely the §a scenario a g
 
 **Verdict: PASS.** `moli --version` and `moli fetch --layout --dump screenshot` both succeed under
 software paint, with no display, no GPU and no missing shared library; the `libcurl` residual is
-resolved (static). The criterion is **attended** → §a is confirmed as the first use case. **Owner
-decision (2026-10-13): do not provision the binary yet** — it was installed only for the test and
-**removed** right after (`rm ~/.local/bin/moli`); the proof PNG was removed with it. It will be
-(re)installed, pinned (v1.1.17 + sha256 above) and wired **when the Sumænimá Hub is next worked on**.
-Hence **HB-062 stays open**.
+resolved (static). The criterion is **attended** → §a is confirmed as the first use case.
+**Current state (verified 2026-12-04):** the binary is **installed** at `~/.local/bin/moli`
+(`moli 1.1.17`, 108,994,592 B on disk — the 44 MB figure was the compressed tarball), sha256
+`04f27d75…` still matches the pin above, and **HB-062 is archived as resolved (2026-10-14)**. The
+2026-10-13 text that follows records the test-time removal and is kept as history: *"installed only
+for the test and removed right after (`rm ~/.local/bin/moli`); the proof PNG was removed with it."*
 
 ## Adoption plan — first use case (§a), NOT yet implemented
 

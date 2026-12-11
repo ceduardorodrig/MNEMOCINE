@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -56,6 +56,7 @@
+ 		"tag:monitoring":    ["autogroup:admin"],
+ 		"tag:registry":      ["autogroup:admin"],
+ 	},
++	"acls": [{"action": "accept", "src": ["*"], "dst": ["*"], "ip": ["*"]}],
+ 
+ 	// v5 — SINGLETON HOSTS (2026-12-05).
+ 	// Every destination that is ONE machine is declared here once and referred

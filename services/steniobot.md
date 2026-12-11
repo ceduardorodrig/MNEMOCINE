@@ -19,8 +19,11 @@ tags: [homelab, service, steniobot, docker, env, ssl]
 > [`hl-infer.md`](hl-infer.md) (GPU arbitration) ·
 > [`../guides/gpu-centralization.md`](../guides/gpu-centralization.md) (runbook).
 >
-> **Still alive under this name:** the `steniobot_ollama` GPU worker container (`ollama/ollama`,
-> `runtime: nvidia`, `OLLAMA_KEEP_ALIVE=0`) — a registered consumer of the GPU gateway.
+> **Nothing is still alive under this name (corrected 2026-12-04).** The `steniobot_ollama` GPU
+> worker described here no longer exists: `docker ps -a` on psicopompo, kuaray and kavure returns no
+> container or image matching `ollama`/`steniobot`, and `provisioning/stacks/gpu.yml` carries only
+> `steniorec`. Ollama left Docker entirely — it runs natively on psicopompo under its own unit
+> (`/usr/local/bin/ollama serve`, loopback `127.0.0.1:11434`, detail in [`hl-infer.md`](hl-infer.md)).
 
 AI-powered minute-taking, transcription, and meeting summarization bot for institutional governance.
 
@@ -35,8 +38,8 @@ AI-powered minute-taking, transcription, and meeting summarization bot for insti
 
 | Service | Image | Ports | Function |
 |---|---|---|---|
-| sae-core_api | sumaenima-server:latest | **`—`** (overlay only; VIP `10.0.2.20:9090` — *not* published on host) | Rust Axum 0.8 backend + React 19 WASM Client |
-| sae-core_db | postgres:16-alpine | — | Primary relational database |
+| sae-core_api | sumaenima-server:cpu (digest-pinned; verified 2026-12-04) | **`—`** (overlay only; VIP `10.0.2.20:9090` — *not* published on host) | Rust Axum 0.8 backend + React 19 WASM Client |
+| sae-core_db | pgvector/pgvector:pg16 (verified 2026-12-04; previously `postgres:16-alpine`) | — | Primary relational database |
 | sae-core_valkey | valkey/valkey:8-alpine | — | Distributed cache + session store |
 | sae-core_backup | sumaenimahub-backup-sentinel:latest | `0.0.0.0:9092` | Automated backup daemon (Borg + pg_dump) |
 

@@ -34,7 +34,16 @@ Continuous decentralized peer-to-peer file synchronization — preserves real-ti
 |---|---|---|---|---|---|
 | `default` | `default-folder-syncthing` | `/home/edu/Default Folder Syncthing/` (**sendreceive**, primary source) | `/home/kuaray/Default/` (**receiveonly**) | `/home/ubuntu/keepass/` (**receiveonly** — **`AlgoAqui.kdbx` ONLY**, `.stignore` filtered) | KeePass databases (`.kdbx`), personal documents |
 | `agentic-ai` | `agentic-ai` | `/mnt/NVME_PCI/agentic-ai/` (**sendreceive**) | `/home/kuaray/agentic-ai/` (**receiveonly**) | **not shared** | **Obsidian Vault & Agent Workspace** |
-| `backup` | `backup` | `/mnt/BACKUP/` (**sendreceive**, source) | `/mnt/storage/backup/` (**receiveonly**) | **not shared** | **Cold mirror of NAS** — music, eBooks, recovery tools, database dumps |
+| `backup` | `backup` | `/mnt/BACKUP/` (**sendreceive**, source) | **not configured** — see the note below (the page used to claim `/mnt/storage/backup/`, **receiveonly**) | **not shared** | **Cold mirror of NAS** — music, eBooks, recovery tools, database dumps |
+
+> ⚠️ **The `backup` folder has no kuaray peer today (measured 2026-12-06).** psicopompo's
+> `config.xml` still lists kuaray in the folder's device block, but `docker exec syncthing grep -oE
+> '<folder [^>]*>' /config/config.xml` on kuaray returns **two** folders only — `agentic-ai`
+> (`/agentic-ai` → host `/home/kuaray/agentic-ai`, receiveonly) and `default` (`/default` →
+> `/home/kuaray/Default`, receiveonly). There is no `backup` folder and no `/mnt/storage/backup`
+> directory (`ls -d /mnt/storage/*` → `data` only; the whole of `/mnt/storage` is unmounted, its
+> fstab line commented). **Restoring the cold mirror from kuaray is impossible until the folder is
+> re-accepted there** — the copy that exists is psicopompo `/mnt/BACKUP` itself.
 
 > ⚠️ **The `default` folder is mixed content.** Besides the KeePass database it holds
 > **unencrypted** identity documents (`CNH C.E.R`, `CNH C.E.R PNG.png`, `TdR_…pdf`). A whole-folder
@@ -81,6 +90,7 @@ unreadable blobs.
 
 - The root `.stignore` file explicitly excludes virtual environments (`.venv/`), temporary build caches, and local lockfiles.
 - **Bi-directional Propagation with Local Versioning:** `ignoreDelete=false` (deletions propagate across devices) paired with **`simple` versioning** (keeps 5 revisions on psicopompo, 3 revisions on kuaray). Files deleted accidentally are archived locally in `.stversions/` instead of vanishing permanently, mitigating "deletion storm" risks from failing disks.
+- **mtime churn is not a content change (GB-645, 2026-12-04):** Syncthing never writes a destination in place — it copies into a temporary file and moves it over the old one, and it rescans by modification time, size and permission bits ([official syncing doc](https://docs.syncthing.net/users/syncing.html)) — so every received file gets a new inode and mtime with identical bytes. Receipts in `governance/stenio` fingerprint the delivered files by SHA-256, never by mtime, so a Syncthing pass cannot void a `hub receipt` or refuse `backlog close` on a tree whose content did not change.
 - Configuration artifacts (`.obsidian/`, `.pandoc/`) synchronize transparently; machine-specific caches (`.smart-env/`, `.SMART CHATS/`) are ignored.
 
 ## Network Ports
@@ -113,4 +123,4 @@ Web GUI (Tailnet exclusive):
 ## See Also
 - [`../network/tailscale.md`](../network/tailscale.md) — Tailscale mesh architecture
 - [`../backups/strategy.md`](../backups/strategy.md) — Multi-tier backup strategy
-- [`../../servers/psicopompo.md`](../../servers/psicopompo.md) — Workstation node profile
+- [`../../servers/psicopompo.md`](../servers/psicopompo.md) — Workstation node profile

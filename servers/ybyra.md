@@ -57,14 +57,98 @@ All inbound requests arrive through the Tailscale Funnel container and route to 
 | glances | `nicolargo/glances:latest` | `100.66.224.34:61208` + `127.0.0.1:61208` | Host telemetry monitoring |
 | node-exporter | `prom/node-exporter:v1.9.0` | `0.0.0.0:9100` (nft → tailnet) | Host performance metrics for Prometheus |
 | promtail | `grafana/promtail:3.2.0` | — | Log shipping agent forwarding to Loki on kavure |
-| dockerproxy | `tecnativa/docker-socket-proxy:latest` | `100.66.224.34:2375` | Secure socket gateway for Homepage |
+| dockerproxy | `tecnativa/docker-socket-proxy:latest` | `127.0.0.1:2375` | Secure socket gateway for Homepage (loopback only) |
+| dockerproxy-guard | `nginx:alpine` (host network) | `100.66.224.34:2375` | Read-only allow-list in front of `dockerproxy`: only `GET`/`HEAD` and `/containers/json`, `/containers/<id>/stats`, `/version`, `/_ping` reach `127.0.0.1:2375`; every other path and method returns 403 |
 | autoheal | `willfarrell/autoheal:latest` | — | Restarts unhealthy containers automatically |
 | watchtower | `containrrr/watchtower:latest` | — | Automated container image updater |
 
 > **Correction (2026-10-13):** `node-exporter`, `promtail` and `dockerproxy` were missing from this
-> table. Verified live: the standalone set on ybyra is exactly `glances`, `node-exporter`, `promtail`,
+> table. Verified live: the standalone set on ybyra is `glances`, `node-exporter`, `promtail`,
 > `dockerproxy`, `autoheal`, `watchtower` (alongside the `sae-edge` Swarm services). The `glances`
 > bind was also corrected to loopback + the Tailscale IP.
+>
+> **Verified 2026-12-04:** `docker service ls` reports `sae-edge_proxy`, `sae-edge_tunnel` and
+> `sae-edge_umami` replicas on this node (the stack was redeployed during the check), `proxy`
+> publishes `0.0.0.0:80`, and `https://sumaenima.chimaera-heptatonic.ts.net` answered HTTP 200.
+>
+> **Corrected 2026-12-06 — there are seven, not six.** `docker ps --format '{{.Names}}'` lists
+> `glances`, `autoheal`, `dockerproxy`, `dockerproxy-guard`, `promtail`, `node-exporter`,
+> `watchtower` (plus the three `sae-edge` tasks). `dockerproxy-guard` was created 2026-12-04
+> 23:27:48Z from the `dockerproxy` compose project (`service: guard`, `restart: always`,
+> `network_mode: host`) and reads `/home/ubuntu/homelab/dockerproxy/nginx.conf`, which allows only
+> `GET`/`HEAD` plus `/containers/json`, `/containers/<id>/stats`, `/version`, `/_ping` and returns
+> 403 for the rest — it is the read-only front Homepage talks to, and it is what now holds
+> `100.66.224.34:2375`; `dockerproxy` itself moved to `127.0.0.1:2375` (verified with
+> `docker ps --format '{{.Names}}\t{{.Ports}}'`).
+
+## Container churn — `glances` restart loop (measured 2026-12-06)
+
+The doc said `autoheal` "restarts unhealthy containers automatically"; on this host it was restarting
+`glances` every two to four minutes, because the healthcheck probed an endpoint the image no longer
+serves.
+
+**Measurement before the fix.** `docker logs autoheal --since 24h | rg -c 'glances.*unhealthy'` →
+**281** recreations between 06:08:22 and 20:19:03 UTC, and **115** in the last 6 h — about one every
+3 min 05 s (gaps in the log: 19:44:00 → 19:46:56 → 19:49:43). `docker inspect glances` showed
+`FailingStreak 1` with
+`wget: server returned error: HTTP/1.1 404 Not Found`.
+
+**Cause.** `nicolargo/glances:latest` on this host is **v5.0.0.1** (image labels
+`org.opencontainers.image.version=v5.0.0.1`, built 2026-12-05T15:37:51Z), and the compose healthcheck
+still called the API 4 route:
+
+    wget -q -O /dev/null http://127.0.0.1:61208/api/4/status    → 404
+
+Probed inside the container: `/api/4/status` → 404, `/api/5/status` → 404,
+`/api/5/all/limits` → **200**. Nothing was wrong with glances itself; the probe was.
+
+**Fix (2026-12-06 20:37 UTC).** Backed up `/home/ubuntu/homelab/glances/compose.yml` to
+`compose.yml.bak-20261206-healthcheck`, changed the one line with `sd` to
+`http://127.0.0.1:61208/api/5/all/limits`, `docker compose config --quiet` → exit 0, then
+`docker compose up -d`, which recreated **only** the `glances` container (started
+2026-12-06T20:37:49Z). No other container, service or host was restarted.
+
+**Proof.** 17 min 46 s later (`20:55:35Z`): `status=running health=healthy failing=0
+started=2026-12-06T20:37:49Z`, `RestartCount 0`, health probes returning `ExitCode 0`, and
+`docker logs autoheal --since 2026-12-06T20:37:00 | rg -c glances` → **0** (versus 281/day before).
+
+**Rollback.** `cd /home/ubuntu/homelab/glances && cp -a compose.yml.bak-20261206-healthcheck compose.yml
+&& docker compose up -d` — restores the 404 probe and the loop; no data is involved.
+
+## Edge readiness and the funnel gap (2026-12-06)
+
+**Umami was never ready for the public route, and the database is not the reason.** Its own log
+(`docker logs sae-edge_umami...`) prints, in order: `✓ Database connection successful`,
+`19 migrations found in prisma/migrations`, `No pending migrations to apply`,
+`✓ Database is up to date` (18:41:48 → 18:43:11 UTC). The single failure in that log is:
+
+    2026-12-06T18:44:58.966Z  ELIFECYCLE  Command failed.
+
+54 s after `✓ Ready in 0ms` (18:44:04), with no stack trace, and the task restarted at 18:45:08. It is
+**not a cgroup OOM**: `memory.events` reads `oom_kill 0` and `memory.peak` = 227,758,080 B
+(217 MiB) against a 256 MiB `HostConfig.Memory` cap. It is **not a missing migration** (19/19 applied).
+What the numbers do show is a slow boot on a starved host: 169 s from container start (18:41:15) to
+`Ready`, with `uptime` at load 3.7–6.8 on 2 vCPU and the healthcheck's `start_period` set to 120 s.
+
+The public `/umami` is broken for a second, independent reason — name resolution, not the app:
+
+    [error] umami could not be resolved (3: Host not found), request: "GET /umami HTTP/1.1"
+
+from 18:34:50 onward, 28 times in the proxy's error log. Inside the proxy, docker's embedded resolver
+(`127.0.0.11`) answers `umami-db` → 10.0.2.22 but returns nothing for `umami` or `sae-edge_umami`, so
+the `location = /umami` block (`set $umami_root_backend "http://umami:3000"`) can never connect.
+Uptime Kuma #107 tracks the consequence: `502` from **18:18:44** through its latest beat at
+**20:53:37**. **Not fixed:** both repairs (a network alias for the Swarm service, or a longer
+`start_period`) require a stack redeploy from kavure, which restarts `umami` — outside the "only
+glances" rule for this turn.
+
+**Public funnel gap.** Uptime Kuma #103 (`https://sumaenima.chimaera-heptatonic.ts.net`) last answered
+`200 - OK` at **18:07:13 UTC**, returned `502` at **18:12:16**, and was `200 - OK` again at
+**18:14:32** — 7 min 19 s without a successful answer. A second, shorter blip hit only the API probe:
+`504` at 18:29:52, `502` at 18:31:04, `200` at 18:32:33, while the `sae-edge_tunnel` and
+`sae-edge_proxy` tasks were replaced at 18:30:40/42. The tunnel's own status is unchanged
+(`tailscale funnel status` → `https://sumaenima.chimaera-heptatonic.ts.net`, `/ proxy http://proxy:80`);
+no tunnel setting was touched.
 
 ## Re-provisioning Post-Mortem (150 GB $\rightarrow$ 50 GB Reduction, 2026-10-08)
 
@@ -107,6 +191,45 @@ Verified live 2026-12-02 22:04 UTC: `TimeoutStartUSec=1min 30s`, `hl-container-m
 `apt-daily.timer` and `apt-daily-upgrade.timer` `enabled`; one real `systemctl start hl-container-metrics.service`
 finished `Result=success`, `ExecMainStatus=0`, 22:04:42 → 22:05:07 UTC (25 s), inside the 90 s bound. Automatic
 upgrades stayed enabled. Reported, not deleted: `apt-daily-upgrade.service.d/limits.conf.prev-py1` (rollback residue).
+
+## Parity with ybytu (verified 2026-12-04, HB-145)
+
+| Item | ybyra | ybytu | Status |
+|---|---|---|---|
+| OS / kernel | Ubuntu 24.04.5 LTS, `7.0.0-1016-oracle` | same | `equal` |
+| Shape | 2 vCPU (EPYC 7551), 952 MiB RAM | same | `equal` |
+| Root disk | 48 GB, 12 GB used (25%) | 48 GB, 19 GB used (39%) | `role` |
+| Swap | 4 GB `/swapfile` prio 10 + 768 MiB zram prio 100 | 4 GB `/swapfile` prio 1 + 952.3 MiB zram prio 5 | `role` |
+| zram | 768 MiB `lz4`, 432 MiB data / 142 MiB compressed | 952.3 MiB `lzo-rle`, 686 MiB / 204 MiB | `role` |
+| Rust-first toolset | `rg fd bat eza sd delta dust procs ouch duf hexyl hyperfine zoxide` | same + `tokei btm vnstat`; `xh` absent on both | `equal` (tokei/btm/vnstat `role`) |
+| watchtower | 03:00 daily, cleanup on, timeout 30s | `--interval 86400`, no cleanup | `role` |
+
+**Toolset (installed today).** From noble (main/universe), one package at a time: `ripgrep 14.1.0`,
+`fd-find 9.0.0`, `bat 0.24.0`, `eza 0.18.2`, `sd 1.0.0`, `git-delta 0.16.5`, `duf 0.8.1`, `hexyl 0.8.0`,
+`hyperfine 1.18.0`, `zoxide 0.9.3`; `fd`→`/usr/bin/fdfind` and `bat`→`/usr/bin/batcat` are symlinks in
+`/usr/local/bin`, the same shape ybytu uses. `dust 1.2.6` and `procs 0.14.12` are not packaged for noble and
+this host has no Rust toolchain (`cargo`/`rustc` absent; the 1.75 candidate would cost >500 MB on a 952 MiB
+VM to build two binaries), so the static amd64 binaries already running on ybytu were streamed in and
+verified by SHA-256 (`27dfc49…` dust, `9be54e4…` procs). `ouch 0.8.3` came the same way (`08cc9ca…`).
+`tokei 15.0.0` and `btm` were **not** copied: the tokei transfer stalled while ybytu was under memory
+pressure (5 m 35 s, then broken pipe) and the partial file was deleted instead of left as a broken tool;
+both stay ybytu-only extras, and `xh` is absent on both hosts. The host ran at load 13–21 through the
+window (memory pressure), so installs were serialised; available memory stayed at 340–425 MiB and the root
+filesystem at 25%, and no service or host was restarted.
+
+**zram is a role difference, not drift.** `768 MiB lz4` (`/etc/systemd/zram-generator.conf`:
+`zram-size = min(ram, 768)`, `swap-priority = 100`) spends less CPU per page than `lzo-rle`, which is the
+right trade on a 2 vCPU node terminating public ingress; measured 432 MiB of data at 56% of the device.
+ybytu's `952.3 MiB lzo-rle` comes from `zram-config 0.8` and spends CPU for ratio — it held 686 MiB of data
+(72%) in the same window, against 432 MiB (56%) here; its swappiness moved to 10 the same day, so neither
+figure is a steady state. Swap order is identical (zram before swapfile). Not changed: resizing or
+re-algorithning zram requires `swapoff` and re-creating the device, and no measurement shows pressure
+that justifies it.
+
+**watchtower is a role difference too.** Here `WATCHTOWER_SCHEDULE=0 0 3 * * *`,
+`WATCHTOWER_CLEANUP=true`, `WATCHTOWER_TIMEOUT=30s` (`/home/ubuntu/homelab/watchtower/compose.yml`):
+cleanup keeps the 48 GB boot volume (re-provisioned 2026-10-08) from filling, and 03:00 is outside the
+edge's traffic peak. ybytu runs `--interval 86400` with defaults and no cleanup. Both update every 24 h.
 
 ## See Also
 

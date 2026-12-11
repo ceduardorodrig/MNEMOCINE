@@ -66,6 +66,9 @@ Five critical bugs resolved on 30/09/2026 and **guarded** within the unified eng
 5. Stages changes: `git add -A`; exits cleanly if zero changes exist.
 6. Commits: `docs(<repo>): auto-sync documentation updates (<timestamp>)` and pushes to GitHub.
 
+> [!warning] What blocks a publish — the gate is whole-tree, not a diff
+> `stenio --scope <scope> --path <repo> --strict` audits the **entire mirror clone**, so one `ERROR` anywhere in the tree aborts the sync even when the run did not touch that file. The classes that blocked the Mnemocine publish on 2026-12-05/06 were `HOMELAB-FRONTMATTER` (a `.md` with no YAML block), `SEC-PLAINTEXT-SECRET`/`SEC-SECRETS` (a literal credential — including a `KEY=value` shape inside a documented command, which is reworded, never deleted) and `LANG-ENGLISH-REQUIRED` (non-English prose). Warnings never block. Reproduce before starting the unit: `cd /mnt/NVME_PCI/agentic-ai && stenio --scope homelab` (the script gate is `/usr/local/bin/homelab-docs-sync:131`).
+
 ### Publication guard (HB-089) — `MNEMOCINE-OPS` PR #29, installed on psicopompo 2026-11-27
 
 For the `mnemocine` profile, `publication-guard` runs after step 5 and before the commit. It blocks changed files
@@ -106,6 +109,9 @@ tail -30 ~/.local/state/mnemocine-docs-sync.log
 rsync -an --delete --exclude=.github --exclude=.gitignore --exclude=steniocheck.toml \
   /mnt/NVME_PCI/agentic-ai/curriculum-vitae/ /mnt/NVME_PCI/homelab/ceduardorodrig/
 ```
+
+> [!warning] The manual trigger is an owner step, not an agent step
+> An agent session cannot start these units: `stenio gate check --command "sudo systemctl start hl-mnemocine-docs-sync.service"` answers `deny GATE-BACKUP`, and the deny's "allowed instead" offers only a dry-run/snapper/restic read, not the publisher. The start belongs to the owner's terminal; the read-only proof an agent can produce is `stenio --scope homelab` on the vault, which is the same rule set and content the mirror gate sees after the rsync.
 
 ## Golden Rules
 

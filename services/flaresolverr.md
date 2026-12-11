@@ -14,7 +14,9 @@ Proxy service for bypassing Cloudflare and DDoS-Guard bot verification challenge
 
 | Container | Base Image | Operational Role |
 |---|---|---|
-| `flaresolverr` | `flaresolverr/flaresolverr:latest` | Headless browser Cloudflare solver proxy |
+| `flaresolverr` | `ghcr.io/flaresolverr/flaresolverr:latest` | Headless browser Cloudflare solver proxy |
+
+> **Image path (verified 2026-12-04 on kuaray):** the host runs `ghcr.io/flaresolverr/flaresolverr:latest`, not the bare `flaresolverr/...` name. Compose `/home/kuaray/homelab/flaresolverr/compose.yml`; `100.94.209.99:8191 -> 8191/tcp`.
 
 ## Integration
 

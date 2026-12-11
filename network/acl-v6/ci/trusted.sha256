@@ -1,0 +1,3 @@
+3d3bf1e7ae04ca219b67416511d148c42d8c06521a63368972632aece7e563ba  contrib/acl-check.sh
+0b7290e7deb0a5f86cea0e6e5711b66deb706518dfad5af912df753fccd74cf8  contrib/hujson2json.awk
+261be59dbfc431f174b22e6b972096fe7e0b695e0dccbe3903914cf21d26329a  contrib/acl-rules.jq

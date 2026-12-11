@@ -33,11 +33,19 @@ elif [[ ${last_time:-0} -gt 0 ]]; then
 fi
 
 body=""
-if body=$(xh --print b get "$BASE/$TOPIC/json?poll=1&since=$since" 2>/dev/null); then
+poll_err="$STATE_DIR/.poll.err"
+# --timeout bounds the poll. 240 s is the documented value (HB-150, guide §12): a
+# memory-pressure episode on ybytu has served a poll in 73 s, and the oneshot unit
+# itself sets no TimeoutStartSec (infinity), so the script is the only bound.
+# stderr goes to a file, not to /dev/null: "poll failed" without the reason is the
+# kind of mute that sends the next reader to the wrong host.
+if body=$(xh --timeout 240 --print b get "$BASE/$TOPIC/json?poll=1&since=$since" 2>"$poll_err"); then
 	polled=1
 else
 	polled=0
-	echo "ntfy poll failed (since=$since)" >&2
+	err_text=""
+	[[ -s "$poll_err" ]] && err_text=$(tr -d '\n' < "$poll_err" | cut -c1-200)
+	echo "ntfy poll failed (since=$since): ${err_text:-no stderr}" >&2
 fi
 
 new_last_id="$last_id"

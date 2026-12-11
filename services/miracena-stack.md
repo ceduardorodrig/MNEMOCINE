@@ -28,7 +28,7 @@ pending: [HB-091]
 | MariaDB | miracena-mariadb | 3306 (internal) | mariadb:11 | 512 MB | 0.25 |
 | n8n | miracena-n8n | 5678 | docker.n8n.io/n8nio/n8n:stable | 1 GB | 0.5 |
 | Tailscale Tunnel (active since 2026-11-05: Funnel published for the platform) | miracena-tunnel | 443 | tailscale/tailscale:latest | 128 MB | 0.25 |
-| StenioSentinel | miracena-stenio | 9099 | ghcr.io/ceduardorodrig/stenio-sentinel:4 | 128 MB | 0.25 |
+| StenioSentinel | miracena-stenio | 9099 | ghcr.io/ceduardorodrig/stenio-sentinel:5 (verified 2026-12-04; previously `:4`) | 128 MB | 0.25 |
 
 ## Access Routes
 

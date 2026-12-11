@@ -1,0 +1,11 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -624,7 +624,7 @@
+ 			// and `kavure` (AioStreams :10000) all carry `tag:edge` (verified
+ 			// live 2026-10-13).
+ 			// Learn more at https://tailscale.com/kb/1223/tailscale-funnel/
+-			"target": ["tag:edge"],
++			"target": ["autogroup:member"],
+ 			"attr":   ["funnel"],
+ 		},
+ 	],

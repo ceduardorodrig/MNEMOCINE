@@ -1,0 +1,158 @@
+[
+  {
+    "name": "A55 de Anna",
+    "dns": "a55-de-anna.chimaera-heptatonic.ts.net",
+    "ip": "100.76.81.36",
+    "tags": [],
+    "online": true,
+    "key_expiry": "2027-03-23T20:10:52Z",
+    "alias": null
+  },
+  {
+    "name": "A73 de Izabele",
+    "dns": "a73-de-izabele.chimaera-heptatonic.ts.net",
+    "ip": "100.79.220.54",
+    "tags": [],
+    "online": true,
+    "key_expiry": "2027-05-30T17:37:34Z",
+    "alias": null
+  },
+  {
+    "name": "Anansi",
+    "dns": "anansi.chimaera-heptatonic.ts.net",
+    "ip": "100.71.232.79",
+    "tags": [],
+    "online": true,
+    "key_expiry": "2027-01-22T21:37:06Z",
+    "alias": null
+  },
+  {
+    "name": "DESKTOP-3J1Q05G",
+    "dns": "desktop-3j1q05g.chimaera-heptatonic.ts.net",
+    "ip": "100.72.116.114",
+    "tags": [],
+    "online": false,
+    "key_expiry": "2027-05-18T20:53:43Z",
+    "alias": null
+  },
+  {
+    "name": "kavure",
+    "dns": "kavure.chimaera-heptatonic.ts.net",
+    "ip": "100.124.146.77",
+    "tags": [
+      "tag:edge",
+      "tag:exit-node",
+      "tag:monitoring",
+      "tag:server",
+      "tag:subnet-router"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": "kavure"
+  },
+  {
+    "name": "Kuaray",
+    "dns": "kuaray.chimaera-heptatonic.ts.net",
+    "ip": "100.94.209.99",
+    "tags": [
+      "tag:server"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": "kuaray"
+  },
+  {
+    "name": "kururu",
+    "dns": "kururu.chimaera-heptatonic.ts.net",
+    "ip": "100.127.188.45",
+    "tags": [],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": "kururu"
+  },
+  {
+    "name": "miracena",
+    "dns": "miracena.chimaera-heptatonic.ts.net",
+    "ip": "100.106.106.95",
+    "tags": [
+      "tag:edge"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": null
+  },
+  {
+    "name": "morfosear",
+    "dns": "morfosear.chimaera-heptatonic.ts.net",
+    "ip": "100.71.31.1",
+    "tags": [],
+    "online": false,
+    "key_expiry": "2027-03-23T20:00:03Z",
+    "alias": null
+  },
+  {
+    "name": "Pira-Nuya",
+    "dns": "pira-nuya.chimaera-heptatonic.ts.net",
+    "ip": "100.89.208.75",
+    "tags": [],
+    "online": true,
+    "key_expiry": "2027-01-21T20:30:11Z",
+    "alias": null
+  },
+  {
+    "name": "Psicopompo",
+    "dns": "psicopompo.chimaera-heptatonic.ts.net",
+    "ip": "100.82.51.112",
+    "tags": [
+      "tag:registry",
+      "tag:server"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": "psicopompo"
+  },
+  {
+    "name": "sumaenima",
+    "dns": "sumaenima.chimaera-heptatonic.ts.net",
+    "ip": "100.75.200.18",
+    "tags": [
+      "tag:edge"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": null
+  },
+  {
+    "name": "Tab S10 FE de Izabele",
+    "dns": "tab-s10-fe-de-izabele.chimaera-heptatonic.ts.net",
+    "ip": "100.77.238.97",
+    "tags": [],
+    "online": false,
+    "key_expiry": "2026-11-20T18:42:16Z",
+    "alias": null
+  },
+  {
+    "name": "ybyra",
+    "dns": "ybyra.chimaera-heptatonic.ts.net",
+    "ip": "100.66.224.34",
+    "tags": [
+      "tag:edge",
+      "tag:server"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": null
+  },
+  {
+    "name": "ybytu-vnic",
+    "dns": "ybytu.chimaera-heptatonic.ts.net",
+    "ip": "100.115.253.109",
+    "tags": [
+      "tag:exit-node",
+      "tag:server"
+    ],
+    "online": true,
+    "key_expiry": "disabled",
+    "alias": "ybytu"
+  }
+]

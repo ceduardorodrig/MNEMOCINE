@@ -119,7 +119,7 @@ For guides on how agents and remote clients consume the API:
 
 ## 6. Incident: Tag Collision (`:cpu` Leaked into GPU Role) — 28/09/2026
 
-**Symptom:** StênioREC booted, reported `/v1/health` 200, but transcribed **on CPU** (~20s per segment, 400% CPU usage, idle GPU). **Violated [ADR-020 (GPU-Only)](../../../../homelab/sumaenimahub/sumaenima-hub/docs/adr/020-gpu-only.md)**.
+**Symptom:** StênioREC booted, reported `/v1/health` 200, but transcribed **on CPU** (~20s per segment, 400% CPU usage, idle GPU). **Violated [ADR-020 (GPU-Only)](../../../homelab/sumaenimahub/sumaenima-hub/docs/adr/020-gpu-only.md)**.
 
 **Root Cause:** Tag `sumaenima-server:latest` was **shared** across both build roles. Building kavure's CPU image locally on psicopompo overwrote the local tag, leaving the CUDA image dangling, which was subsequently purged by post-build image cleanup.
 
@@ -141,7 +141,7 @@ For guides on how agents and remote clients consume the API:
 
 ## 8. ADR-020 (GPU-Only) Enforcement in Code — 29/09/2026
 
-[ADR-020](../../../../homelab/sumaenimahub/sumaenima-hub/docs/adr/020-gpu-only.md) mandates *hard-fail on startup* and *required NVML initialization*. Upstream `whisper.cpp` silently falls back to CPU when a GPU is missing.
+[ADR-020](../../../homelab/sumaenimahub/sumaenima-hub/docs/adr/020-gpu-only.md) mandates *hard-fail on startup* and *required NVML initialization*. Upstream `whisper.cpp` silently falls back to CPU when a GPU is missing.
 
 **Implementation (`app/server/src/device.rs`):**
 

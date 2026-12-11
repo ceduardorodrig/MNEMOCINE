@@ -1,5 +1,6 @@
 ---
 tags: [homelab, tutorial, docker, storage, kavure, psicopompo]
+pending: [GB-699]
 ---
 
 # Docker Log Rotation (Preventing Disk Exhaustion)
@@ -87,6 +88,27 @@ $ docker inspect <container> --format '{{.HostConfig.LogConfig.Type}} {{.HostCon
 ```console
 $ sudo truncate -s 0 /var/lib/docker/containers/<id>/<id>-json.log
 ```
+
+## Drift Detection — `LOG-ROTATION-DRIFT` (2026-12-05)
+
+Rotation is a property of the **container**, fixed when it is created: editing `daemon.json` never reaches a running container, and Docker states it explicitly ([Configure logging drivers](https://docs.docker.com/engine/logging/configure/): *"Existing containers **don't** use the new logging configuration automatically"*). A compose file that looks correct and a host whose containers were created before the policy are therefore indistinguishable on disk — the engine reads the live host instead, one fixed `docker inspect` per host over ssh.
+
+```console
+$ stenio --scope homelab                  # aggregate scan: LOG-ROTATION-DRIFT reported as WARNING
+$ stenio --only LOG-ROTATION-DRIFT        # the rule alone: ERROR, exit 1 on any drift
+$ stenio hostops log-drift --host kavure  # one host, per-container lines, exit 2 if unreadable
+```
+
+How to read the output:
+
+- `FAIL LOG-ROTATION-DRIFT kuaray/postgres: driver=json-file max-size=absent max-file=absent footprint=41.1 MiB — max-size absent (policy 10m); max-file absent (policy 3); footprint above the 34 MiB limit` — host/container, then **what was observed** (driver, both options, footprint in MiB) and every mismatch with its value. `driver local` is called out because it breaks Promtail; the footprint is the sum of that container's `-json.log` files.
+- `fix: ssh kuaray 'docker compose -f /srv/data/miracena/docker-compose.yml up -d --force-recreate postgres'` — a command for the operator, never an automatic change: `--fix` has no writer for this rule. A Swarm task is recreated with `docker service update --force`, and a container already over the footprint limit also gets the non-disruptive `sudo truncate -s 0 <log file>`.
+- `host: not observed (<reason>)` — ssh, `sudo` or the timeout failed. It is **not** compliant and never counted as one; re-run, or probe from the host with `--host local`.
+- `footprint not observed` — the container's log files could not be stat'ed (no passwordless `sudo`), so its configuration is still judged and its size is reported as unknown, never as zero.
+
+The threshold is **34 MiB per container**: the policy tops out at 3 x 10 MiB plus room for the rotation boundary. The five Docker hosts are probed in parallel, so one stalled edge VM does not hide the others. The probe runs only where this guide is present in the scanned tree — a fixture or another repository stays offline — and `--only LOG-ROTATION-DRIFT` asks for it explicitly; `--fast` skips it, and a sandbox reports the fleet as not observed.
+
+**Measured on the real fleet (2026-12-05):** 97 containers on 5 hosts, **43 drifts, 0 hosts unobserved**. `psicopompo` 11/11, `kavure` 32/32 and `ybyra` 10/10 comply; **`kuaray` 34/34 drift** (the host has no `/etc/docker/daemon.json` at all) and **`ybytu` 9/10 drift** (its `daemon.json` carries the policy, but the containers predate it — exactly the case the Docker docs warn about). Two kuaray containers were already above 34 MiB: `miracena-postgres` 41.1 MiB and `miracena-tunnel` 34.5 MiB. Remediation is per host: add the `log-opts` block to kuaray's `daemon.json` and recreate the containers on both hosts. A re-run while `ybyra` stalled reported it as `not observed` and checked 87 containers on 4 hosts — a timeout is never turned into a pass.
 
 ## 🐛 Promtail Ingestion Fix
 

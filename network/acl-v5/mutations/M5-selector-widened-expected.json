@@ -1,0 +1,448 @@
+[
+  {
+    "src": [
+      "autogroup:member",
+      "psicopompo"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:18554",
+      "tcp:18555",
+      "tcp:25565",
+      "tcp:3000",
+      "tcp:3001",
+      "tcp:3002",
+      "tcp:3003",
+      "tcp:3030",
+      "tcp:3100",
+      "tcp:443",
+      "tcp:4533",
+      "tcp:47992",
+      "tcp:5030",
+      "tcp:5053",
+      "tcp:5678",
+      "tcp:61208",
+      "tcp:80",
+      "tcp:8000",
+      "tcp:8080",
+      "tcp:8082",
+      "tcp:8083",
+      "tcp:8085",
+      "tcp:81",
+      "tcp:8123",
+      "tcp:8188",
+      "tcp:8191",
+      "tcp:8265",
+      "tcp:8384",
+      "tcp:8444",
+      "tcp:8446",
+      "tcp:8686",
+      "tcp:9090",
+      "tcp:9091",
+      "tcp:9093",
+      "tcp:9095",
+      "tcp:9096",
+      "tcp:9097",
+      "tcp:9696",
+      "udp:16261-16262",
+      "udp:24454",
+      "udp:2456-2458",
+      "udp:25565",
+      "udp:53",
+      "udp:9777"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:shared"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:25565",
+      "udp:16261-16262",
+      "udp:24454",
+      "udp:2456-2458"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "tag:edge"
+    ],
+    "ip": [
+      "tcp:10000",
+      "tcp:443",
+      "tcp:8443"
+    ]
+  },
+  {
+    "src": [
+      "psicopompo"
+    ],
+    "dst": [
+      "kavure"
+    ],
+    "ip": [
+      "tcp:8443"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "autogroup:internet"
+    ],
+    "ip": [
+      "*"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "192.168.3.0/24"
+    ],
+    "ip": [
+      "*"
+    ]
+  },
+  {
+    "src": [
+      "tag:monitoring"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:5678",
+      "tcp:9095",
+      "tcp:9100"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "tag:monitoring"
+    ],
+    "ip": [
+      "tcp:3100"
+    ]
+  },
+  {
+    "src": [
+      "tag:server",
+      "tag:monitoring"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "58:*",
+      "icmp:*",
+      "tcp:22",
+      "tcp:22000",
+      "tcp:2377",
+      "tcp:7946",
+      "udp:22000",
+      "udp:4789",
+      "udp:7946",
+      "tcp:1-2374"
+    ]
+  },
+  {
+    "src": [
+      "tag:monitoring"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:2375"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "psicopompo"
+    ],
+    "ip": [
+      "tcp:2049"
+    ]
+  },
+  {
+    "src": [
+      "tag:server",
+      "tag:monitoring",
+      "ybytu"
+    ],
+    "dst": [
+      "psicopompo"
+    ],
+    "ip": [
+      "tcp:5000"
+    ]
+  },
+  {
+    "src": [
+      "tag:monitoring",
+      "ybytu"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:3000",
+      "tcp:3001",
+      "tcp:3002",
+      "tcp:3030",
+      "tcp:3100",
+      "tcp:4533",
+      "tcp:47992",
+      "tcp:5030",
+      "tcp:5678",
+      "tcp:61208",
+      "tcp:80",
+      "tcp:8000",
+      "tcp:8080",
+      "tcp:8083",
+      "tcp:8085",
+      "tcp:81",
+      "tcp:8123",
+      "tcp:8188",
+      "tcp:8191",
+      "tcp:8265",
+      "tcp:8384",
+      "tcp:8444",
+      "tcp:8446",
+      "tcp:8686",
+      "tcp:9090",
+      "tcp:9091",
+      "tcp:9092",
+      "tcp:9093",
+      "tcp:9095",
+      "tcp:9096",
+      "tcp:9097",
+      "tcp:9098",
+      "tcp:9099",
+      "tcp:9696"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "kavure",
+      "ybytu"
+    ],
+    "ip": [
+      "tcp:40000",
+      "udp:40000"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "psicopompo"
+    ],
+    "ip": [
+      "tcp:9090"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "psicopompo"
+    ],
+    "ip": [
+      "tcp:11434"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "kavure"
+    ],
+    "ip": [
+      "tcp:5053"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "ybytu"
+    ],
+    "ip": [
+      "tcp:8083"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "ybytu"
+    ],
+    "ip": [
+      "tcp:8443"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:admin"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:22"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "autogroup:self"
+    ],
+    "ip": [
+      "*"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "autogroup:member"
+    ],
+    "ip": [
+      "*"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member",
+      "autogroup:tagged"
+    ],
+    "dst": [
+      "kavure",
+      "ybytu"
+    ],
+    "ip": [
+      "tcp:53",
+      "udp:53"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:22000",
+      "udp:22000"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "autogroup:member"
+    ],
+    "ip": [
+      "tcp:9096"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "kururu"
+    ],
+    "ip": [
+      "tcp:22"
+    ]
+  },
+  {
+    "src": [
+      "tag:monitoring"
+    ],
+    "dst": [
+      "kururu"
+    ],
+    "ip": [
+      "tcp:9100"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "tag:edge"
+    ],
+    "ip": [
+      "tcp:443"
+    ]
+  },
+  {
+    "src": [
+      "tag:server"
+    ],
+    "dst": [
+      "autogroup:member"
+    ],
+    "ip": [
+      "tcp:1716",
+      "udp:1716"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member"
+    ],
+    "dst": [
+      "tag:server"
+    ],
+    "ip": [
+      "tcp:1716",
+      "udp:1716"
+    ]
+  },
+  {
+    "src": [
+      "autogroup:member",
+      "autogroup:tagged"
+    ],
+    "dst": [
+      "ybytu",
+      "kavure"
+    ],
+    "ip": []
+  }
+]

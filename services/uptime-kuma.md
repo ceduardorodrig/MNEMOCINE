@@ -1,5 +1,6 @@
 ---
 tags: [homelab, service, uptime-kuma, monitoring, server, ybytu]
+pending: []
 ---
 
 # Uptime Kuma
@@ -16,7 +17,7 @@ tags: [homelab, service, uptime-kuma, monitoring, server, ybytu]
 - **Compose:** `/home/ubuntu/homelab/uptime-kuma/compose.yml` (`TZ=America/Sao_Paulo`)
 - **Restart Policy:** `unless-stopped`
 
-> ⚠️ **`kuma.db` is NOT mirrored to NAS:** `config-backup` excludes `*.db` files — which caused the ~38 monitors lost during the 16/09 recreation to become **unrecoverable**. Reconstructed on 07/10/2026 from Homepage configuration (see below). **Action item:** Schedule automated SQLite export dumps (or `kuma.db` snapshots) to backup storage.
+> ⚠️ **`kuma.db` is NOT mirrored to NAS:** `config-backup` excludes `*.db` files — which caused the ~38 monitors lost during the 16/09 recreation to become **unrecoverable**. Reconstructed on 07/10/2026 from Homepage configuration (see below). **Resolved 2026-12-04:** `hl-kuma-backup.timer` runs `/usr/local/bin/kuma-backup.sh` daily at 04:50 from psicopompo (the host that owns the NAS) and writes `/mnt/BACKUP/monitoring/kuma/kuma-YYYYMMDD.db`, keeping 14. It dumps with `VACUUM INTO` over the tailnet — which reads the WAL and produces a self-contained file without stopping the container — then refuses to keep a copy whose `select count(*) from monitor` is zero, because a database that opens and is empty looks like a backup. Canonical script: `scripts/kuma-backup.sh`. First verified copy 2026-12-04: 558 MB, **50 monitors, 3 notification profiles**.
 
 ## Access
 
@@ -33,6 +34,30 @@ tags: [homelab, service, uptime-kuma, monitoring, server, ybytu]
 Oracle Cloud reclaims idle ARM and AMD Always-Free VMs if average 7-day CPU utilization drops below 20% and network utilization drops below 20%. Uptime Kuma was deployed to generate genuine telemetry traffic (HTTP, TCP, Ping) over Tailscale to all homelab nodes, keeping the cloud instances marked active.
 
 ## Monitors
+
+> **2026-12-10 — Glances removed from ybytu and ybyra; `#137` and `#141` still need pausing** (done later the same day, see Notes). The
+> containers were removed (owner decision: they fed no telemetry; Prometheus scrapes node-exporter on
+> `:9100`), so `#137 Glances (Ybytu)` and `#141 Glances (Ybyra)` report DOWN. They were **not** paused
+> by the agent: it needs either the admin login in the web UI or the stopped-container database edit
+> described below, which restarts Uptime Kuma. Pause them in the UI (do not delete). Monitors of the
+> other hosts' Glances stay active.
+
+
+> **Reactivated 2026-12-04 (23:52 UTC, fleet policy).** "Installed means running" put both services
+> back, so both monitors returned: `#137 Glances (Ybytu)` resumes against the restored glances
+> (`http://100.115.253.109:61208`), and `#139` was **renamed `Changedetection (Kavure)`** and repointed
+> to the migrated instance (`http://100.124.146.77:8082`) — the ybytu URL no longer exists. Same DB path,
+> container stopped: `VACUUM INTO backup/kuma-pre-fleetpolicy-20261204.db` (559 MB) →
+> `docker stop -t 30 uptime-kuma` → `update monitor set active=1 where id in (137,139); update monitor set url=…, name=… where id=139` → `docker start`. Proof: `select count(*), sum(active) from monitor` = **`50|50`**.
+
+> **Paused 2026-12-04 — `#137 Glances (Ybytu)` and `#139 Changedetection (Ybytu)`.** Both services were removed from ybytu that day, so both monitors were permanently DOWN and pushed `priority 1` to the ntfy topic `alerts` every cycle. Uptime Kuma 1.23.17 has **no way to pause a monitor without the UI or a session**: `/api/` answers 200 only because it serves the SPA shell (`Content-Type: text/html`, 2 493 bytes — no JSON API), `/metrics` is 401, and `pauseMonitor` exists only as an authenticated Socket.IO handler in `/app/server/server.js` (4 hits) requiring the admin password from the sops store, which an agent must not type. The database path was therefore used, and **only with the container stopped**:
+> 1. backup via `VACUUM INTO` → `/home/ubuntu/homelab/uptime-kuma/backup/kuma-pre-pause-20261204.db` (558 MB; `count(*), sum(active)` = `50|50`, both monitors still `active=1`), plus the `04:50` NAS copy `/mnt/BACKUP/monitoring/kuma/kuma-20261204.db` (558 MB, `50|50`);
+> 2. `docker stop -t 30 uptime-kuma` at `00:22:44Z` → `UPDATE monitor SET active=0 WHERE id IN (137,139)` (2 rows changed) → `docker start`; **healthy at `00:23:18Z`**, a 33 s gap;
+> 3. proof: `select count(*), sum(active) from monitor` = **`50|48`**, the inactive set is exactly `137,139`, the 3 notification profiles are intact, the last heartbeat of both froze at `00:20:22Z` while 83 heartbeats from the other monitors landed after `00:23`, and ntfy `alerts` reported **zero** messages naming either monitor.
+>
+> **Cost of the shortcut:** the stop/start is the only downtime — the host was never restarted and no reboot was needed. Memory did not get tighter: `free -m` used 632 → 606 MB, available 319 → 345 MB; `load1` 2.77 → 2.52.
+> **Rollback:** `docker stop -t 30 uptime-kuma; sqlite3 ~/homelab/uptime-kuma/data/kuma.db "update monitor set active=1 where id in (137,139);"; docker start uptime-kuma`. Full restore: stop the container, `cp backup/kuma-pre-pause-20261204.db data/kuma.db`, delete `data/kuma.db-wal` and `data/kuma.db-shm`, start it.
+> **Standing rule:** a paused monitor is not a deleted one — reactivate it only if the service itself comes back.
 
 > **Reconstructed on 07/10/2026 — 51 active monitors, all UP.** The historical table below (41 monitors) is kept for reference. Current state was rebuilt using **Homepage** (`services.yaml`) as the source of truth for URLs + **3 dedicated DNS monitors** (Pi-hole, AdGuard, and local home route):
 > - **48 HTTP probes** (services with web endpoints) + **6 ICMP pings** (psicopompo, kavure, kuaray, ybytu, ybyra, kururu)… total 54 definitions, of which **51 remained active** after tuning accepted status codes (registry 400/401, transmission 401/409).
@@ -125,5 +150,6 @@ The `pm_tailscale_funnel` kernel driver periodically validates:
 ## Notes
 
 - Configured without Docker Compose (`docker run` invocation).
+- 2026-12-10: monitors #137 `Glances (Ybytu)` and #141 `Glances (Ybyra)` paused (`active=0`, not deleted) after Glances was removed from both hosts; SQLite edit with the container stopped, verified healthy with 48 other monitors still active. Pre-change copy on ybytu: `/var/backups/uptime-kuma/20261210-pause-137-141/kuma.db`.
 - Monitors provisioned programmatically via Socket.IO rather than manual SQLite table edits.
 - The bcrypt password hash was previously corrupted by bash variable expansion (`$`); generate password hashes inside the container environment using `node -e "bcrypt.hashSync(...)"`.

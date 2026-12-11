@@ -14,7 +14,7 @@ Network-wide ad-blocking DNS server — **Docker container hosted on kavure** (m
 > **Client IP Preservation Configuration:**  
 > Deployed with `network_mode: host` + `FTLCONF_dns_listeningMode: BIND` + `FTLCONF_dns_interface: tailscale0`. Listens strictly on the Tailscale interface, accurately identifying individual tailnet client IPs without conflicting with kavure's local systemd-resolved stub (`127.0.0.53`).
 >
-> **Global Tailnet Resolver:** Operates as one of the two active resolvers in the Tailscale parallel dispatch race (see [`network/dns.md`](../network/dns.md)).  
+> Pi-hole is the copy MagicDNS consumes (it answers first — see [`network/dns.md`](../network/dns.md) § *Who resolves what*, re-measured 2026-12-06); AdGuard receives the second copy and its reply is discarded.
 > **Upstream Target:** `127.0.0.1#5053` — **local recursive unbound daemon** with DNSSEC validation. No unencrypted plain DNS egress on normal query paths.
 
 ## Blocklists (445k+ Unique Domains)
@@ -46,8 +46,9 @@ Exact deny entries configured directly in FTL:
 
 Pi-hole's exclusive upstream is configured as **`127.0.0.1#5053`** — the native **recursive unbound daemon** running locally on kavure (Root → TLD → Authoritative lookup, DNSSEC validated). Detailed configuration in [`unbound.md`](unbound.md).
 
-- **Single Upstream Standard (`127.0.0.1#5053`):** Under normal operations, 100% of forwarded queries resolve through unbound. Pi-hole's failover mechanism is provided by the **Tailscale parallel race**, falling back to AdGuard Home (which maintains encrypted DoT upstreams to Quad9).
-- **Caching Telemetry:** Warm cache lookups respond in **19–22 ms**; cold lookups average ~280 ms. Across measured 24h windows, Pi-hole resolves **45.7% from cache, 43.2% blocked, and only 8.8% forwarded** to unbound.
+- **Single Upstream Standard (`127.0.0.1#5053`):** Under normal operations, 100% of forwarded queries resolve through unbound. Pi-hole's failover mechanism is provided by the **Tailscale parallel race**, falling back to AdGuard Home (which maintains encrypted DoT upstreams to Quad9) — today, though, Pi-hole wins that race on every cold name measured and AdGuard's copy is the one discarded (`dig +time=4 +tries=1`, 2026-12-06: 144–196 ms against 200–264 ms).
+- **Caching Telemetry:** Cached lookups answer in **0–1 ms** and cold lookups in **144–196 ms** measured 2026-12-06 (`dig +time=4 +tries=1`, four disjoint cold names) — the earlier "19–22 ms warm / ~280 ms cold" no longer reproduces. Across measured 24h windows, Pi-hole resolves **45.7% from cache, 43.2% blocked, and only 8.8% forwarded** to unbound.
+- **`ts.net` names are not special to Pi-hole:** asked directly for `kavure.chimaera-heptatonic.ts.net`, Pi-hole returns the **public Funnel** records (`199.38.181.54`, `209.177.145.137`, 498 ms cold, 2026-12-06) while MagicDNS returns `100.124.146.77` (1 ms). The `ts.net` split route lives in Tailscale; a client that queries Pi-hole for a tailnet name gets the internet-facing address.
 
 ## Service Management
 

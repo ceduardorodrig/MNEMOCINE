@@ -22,7 +22,7 @@ P2P music download pipeline utilizing Soulseek — serves as an acquisition chan
 Lidarr (Wanted Queue)
    │  Soularr queries every 5 minutes
    ▼
-soularr  ── Searches Soulseek ──►  slskd ── Downloads ──►  /data/downloads/soulseek/
+soularr  ── Searches Soulseek ──►  slskd ── Downloads ──►  /data/downloads/soulseek/  (= /srv/media/downloads/soulseek on kuaray)
    │                                                             (Staging storage on kuaray)
    │  Download complete → Dispatches "DownloadedAlbumsScan"
    ▼
@@ -33,7 +33,7 @@ Lidarr imports from /data/downloads/soulseek/<album>
 
 1. Soularr inspects missing album lists from Lidarr (port `8686`, API key from `config.xml`).
 2. Dispatches search queries across Soulseek using slskd REST APIs (`:5030`).
-3. Slskd downloads incoming files into `/app/downloads/` (`/mnt/storage/data/downloads/soulseek/`).
+3. Slskd downloads incoming files into `/app/downloads/` (`/srv/media/downloads/soulseek/`).
 4. Upon transfer completion, Soularr instructs Lidarr to initiate an album import.
 5. Lidarr validates audio tags and transfers assets over NFS into the central library.
 
@@ -41,9 +41,11 @@ Lidarr imports from /data/downloads/soulseek/<album>
 
 | Container | Container Mount | Host Path (kuaray) |
 |---|---|---|
-| `slskd` | `/app/downloads` | `/mnt/storage/data/downloads/soulseek` |
-| `soularr` | `/downloads` | `/mnt/storage/data/downloads/soulseek` |
-| `lidarr` | `/data` | `/mnt/storage/data` |
+| `slskd` | `/app/downloads` | `/srv/media/downloads/soulseek` |
+| `soularr` | `/downloads` | `/srv/media/downloads/soulseek` |
+| `lidarr` | `/data/torrents`, `/data/downloads/soulseek` | `/srv/media/torrents`, `/srv/media/downloads/soulseek` (no `/data` root bind; verified 2026-12-04, paths re-measured 2026-12-06) |
+
+> **Re-measured 2026-12-06** — `docker inspect slskd soularr lidarr --format '{{range .Mounts}}{{.Source}}->{{.Destination}} {{end}}'` on kuaray: the staging volume is `/srv/media/downloads/soulseek` (8 KB, only `incomplete/` today), not the `/mnt/storage/data/downloads/soulseek` this page used to name — that directory survives on the root filesystem with no mount behind it, so a "fix" pointed there would move nothing.
 
 ## Failed Import Quarantine (`failed_imports.json`)
 

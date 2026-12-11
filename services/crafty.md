@@ -37,13 +37,15 @@ Minecraft server management panel and orchestration daemon.
 
 | Port | Function |
 |---|---|
-| `8443` | Web UI (HTTPS) |
-| `25565` | Minecraft Server (Java) |
+| `8443` | Web UI (HTTPS) — published `100.124.146.77:8444` |
+| `25565` | Minecraft Server (Java) — published `0.0.0.0:25565` |
 | `25575` | RCON (localhost) |
-| `8123` | Dynamic Map (Dynmap) |
-| `5520-5550` | Proxy / Portals |
-| `19132` | Bedrock Gateway |
+| `5520-5550` | Proxy / Portals — **exposed in the container only, never published** |
+| `19132` | Bedrock Gateway — **exposed in the container only, never published** |
 | `9095` | Native SLP status endpoint — see [minecraft-status.md](minecraft-status.md) |
+| ~~`8123`~~ | ~~Dynamic Map (Dynmap)~~ — **not a Crafty port on kavure**; see the note below |
+
+> **`8123` is Home Assistant, not Dynmap (measured 2026-12-06).** `ss -ltn` on kavure shows a single `0.0.0.0:8123` listener that answers `curl -s http://127.0.0.1:8123/ | grep -o '<title>[^<]*'` → `<title>Home Assistant`; `docker inspect crafty-controller` publishes only `24454/udp`, `25565`, `127.0.0.1:25575` and `8444→8443`, and inside the container's netns `/proc/net/tcp` shows just `127.0.0.1:44351` and `0.0.0.0:8443` — Crafty never listens on 8123. There is also no Dynmap in the server (`ls 'MINECRAFT SERVER/mods' | grep -i dynmap` → no match), so the map was never installed.
 
 ## Access
 

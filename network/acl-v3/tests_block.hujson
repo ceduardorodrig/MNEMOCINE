@@ -1,0 +1,231 @@
+	"tests": [
+		// ==================================================================
+		// THE CI GUARD — why these tests exist (read before editing).
+		//
+		// The owner's fear, verbatim: "da medo de perder acesso a serviços e
+		// ter que ficar pescando durante semanas o que quebrou acesso e o que
+		// não." Phase 3 (HB-049) proved it: deleting the allow-all grant
+		// silently cut nine catalogue tiles and the Valheim ports, and CI
+		// stayed green — because `tests` pinned only a handful of paths.
+		//
+		// These tests pin the EXPECTED-reach set, so a future tighten FAILS
+		// CI instead of silently cutting an access. The set is the Homepage
+		// tiles (the machine-readable "what the owner clicks":
+		// ybytu:/home/ubuntu/homelab/homepage/config/services.yaml), the
+		// games, the public portals, the admin paths and the server plane.
+		// The per-consumer matrix is mnemocine/guides/acl-lockout-audit.md §4.
+		//
+		// Rules that keep it honest and stable:
+		//   • a test `src` cannot be an autogroup ("unknown user or host"),
+		//     so the member paths use the concrete owner e-mail;
+		//   • a test `dst` cannot be a CIDR, so the subnet router is pinned
+		//     with a representative address inside the routed /24;
+		//   • only STATIC ports and tags are pinned — nothing that changes on
+		//     its own (no dynamic IPs, no transient state);
+		//   • SHARED users cannot be pinned — see the note at the end.
+		// ==================================================================
+
+		// --- Member → the catalogue (grant 1), TCP. ONE ASSERTION PER PORT:
+		// a test destination is `host:port` with a SINGLE numeric port — a
+		// grant range needs one entry per port (official syntax,
+		// /docs/reference/syntax/policy-file?section=tests). Grouped by host
+		// so the diff reads like kavure:/srv/data/homepage/config/services.yaml.
+		{
+			"src": "ceduardorodrig@gmail.com",
+			"proto": "tcp",
+			"accept": [
+				// psicopompo
+				"tag:server:8384",  // Syncthing web (also kuaray, ybytu)
+				"tag:server:47992", // Punktfunk console
+				"tag:server:9095",  // hl-infer (also minecraft-status on kavure)
+				"tag:server:8188",  // ComfyUI
+				"tag:server:61208", // Glances (every host)
+				"tag:server:9090",  // StênioREC
+				// kavure
+				"tag:server:80",    // Pi-hole admin
+				"tag:server:443",   // Pi-hole admin (TLS)
+				"tag:server:3000",  // AioStreams (also AdGuard on ybytu)
+				"tag:server:3002",  // Grafana (also Uptime Kuma on ybytu)
+				"tag:server:3003",  // Homepage — THE dashboard (v3: replaced 3001)
+				"tag:server:3100",  // Loki
+				"tag:server:4533",  // Navidrome
+				"tag:server:5053",  // unbound (kavure)
+				"tag:server:5678",  // n8n
+				"tag:server:8000",  // Comet
+				"tag:server:8080",  // SearXNG
+				"tag:server:8083",  // Calibre Web (also Ntfy on ybytu)
+				"tag:server:8123",  // Home Assistant
+				"tag:server:8444",  // Crafty Controller
+				"tag:server:9091",  // Prometheus (kavure) AND Transmission (kuaray)
+				"tag:server:9093",  // Alertmanager
+				"tag:server:9096",  // WoL dispatcher
+				"tag:server:9097",  // unbound status
+				"tag:server:18554", // (unchanged from the live grant)
+				"tag:server:18555", // (unchanged from the live grant)
+				"tag:server:25565", // Minecraft (TCP path)
+				// kuaray
+				"tag:server:3030",  // Vert
+				"tag:server:5030",  // slskd
+				"tag:server:8085",  // WordPress (Miracena) — the guard caught this
+				"tag:server:81",    // Nginx Proxy Manager admin
+				"tag:server:8191",  // Flaresolverr
+				"tag:server:8265",  // Soularr
+				"tag:server:8446",  // Frappe (`tailscale serve`, kuaray)
+				"tag:server:8686",  // Lidarr
+				"tag:server:9696",  // Prowlarr
+			],
+		},
+
+		// --- Member → the catalogue, NEGATIVE pins (v3). `tcp:3001` is
+		// zomboid-panel and leaves the member catalogue; `tcp:8082` has no
+		// listener anywhere. If either comes back, a test fails, not a tile. ---
+		{
+			"src": "ceduardorodrig@gmail.com",
+			"proto": "tcp",
+			"deny": ["tag:server:3001", "tag:server:8082"],
+		},
+
+		// --- Member → the GAMES (grant 1), UDP. NOTE: the grant carries
+		// `udp:2456-2458` and `udp:16261-16262`; a test cannot express a range,
+		// so every port in it gets its own assertion. A range with one test on
+		// its first port hides the other two, which is how the Valheim cut
+		// survived CI in phase 3. ---
+		{
+			"src": "ceduardorodrig@gmail.com",
+			"proto": "udp",
+			"accept": [
+				"tag:server:25565", // Minecraft (Java + Bedrock)
+				"tag:server:24454", // Minecraft voice chat
+				"tag:server:2456",  // Valheim — one per port of udp:2456-2458
+				"tag:server:2457",  // Valheim
+				"tag:server:2458",  // Valheim
+				"tag:server:16261", // Project Zomboid — one per port of 16261-16262
+				"tag:server:16262", // Project Zomboid
+				"tag:server:9777",  // Punktfunk native streaming (QUIC)
+			],
+		},
+
+		// --- Member → the PUBLIC portals and Funnels (grant 1c). MagicDNS
+		// resolves the portal/service names to the edge node's TAILNET IP, so a
+		// member browser reaches tag:edge:443, tag:edge:8443 and tag:edge:10000 over the tailnet. ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["tag:edge:443", "tag:edge:8443", "tag:edge:10000"] },
+
+		// --- Member → SSH (grant 6 network path + the `ssh` section). Both
+		// are required for Tailscale SSH; the sshTests below pin the auth. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22"] },
+
+		// --- Member → the LAN behind the subnet router (grant 3). A test
+		// `dst` cannot be a CIDR, so pin a representative address inside the
+		// routed 192.168.3.0/24 (the gateway). ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["192.168.3.1:22"] },
+
+		// --- Member → the exit node (grant 2), pinned POSITIVELY. A public
+		// address in the documentation range (198.51.100.0/24) is only
+		// reachable through an exit node. A `deny` here would be false by
+		// construction: members DO have autogroup:internet (PR #9 lesson). ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["198.51.100.8:22"] },
+
+		// --- Member → DNS (grant 8): the two tailnet resolvers on :53
+		// (Pi-hole on kavure, AdGuard on ybytu), UDP + TCP (TCP is the
+		// truncation fallback). Without this nothing resolves. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["100.124.146.77:53", "100.115.253.109:53"] },
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["100.124.146.77:53", "100.115.253.109:53"] },
+
+		// --- Member → Syncthing transport (grant 9): the vault keeps
+		// syncing to the phones over the tailnet when they are off the LAN. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22000"] },
+		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["tag:server:22000"] },
+
+		// --- Member ↔ KDE Connect (grant 12). ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:1716"] },
+
+		// --- THE SERVER PLANE (grant 5, now a CLOSED list). One assertion per
+		// port; where a tag cannot tell two hosts apart, the destination is an
+		// IP (`:9091`, `:2049`, `:5000`). ---
+		// Exporter scrape (grant 4): kavure → every host's node_exporter, plus
+		// the three real scrape targets on :9095 and :5678.
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["tag:server:9100", "tag:server:9095", "tag:server:5678"] },
+		// promtail (tag:server) → Loki (tag:monitoring) — the reverse:
+		{ "src": "tag:server", "proto": "tcp", "accept": ["tag:monitoring:3100"] },
+		// server → server, exactly the closed list (grant 5 + 5b + 5c + 5f):
+		{ "src": "tag:server", "proto": "tcp", "accept": [
+			"tag:server:22", "tag:server:2377", "tag:server:7946", "tag:server:22000",
+			// single destination: NFS and the registry live on psicopompo only
+			"100.82.51.112:2049", "100.82.51.112:5000",
+			// (5f) config-only paths
+			"100.82.51.112:9090", "100.82.51.112:11434",
+			"100.124.146.77:5053", "100.115.253.109:8083", "100.115.253.109:8443",
+		] },
+		{ "src": "tag:server", "proto": "udp", "accept": ["tag:server:7946", "tag:server:4789", "tag:server:22000"] },
+		// THE TWO PROBERS (grant 5d). Homepage runs on kavure (tag:monitoring);
+		// Uptime Kuma runs on ybytu and has no distinguishing tag, so it is
+		// pinned by IP. Both lists are subsets of the 5d port list — the point
+		// is that the two hosts that collide are asserted by IP, not by tag.
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": [
+			"100.94.209.99:81",        // NPM admin (Homepage tile)
+			"100.124.146.77:9091",     // Prometheus — the kavure half of :9091
+			"100.94.209.99:9091",      // Transmission — the kuaray half of :9091
+			"100.124.146.77:3001",     // zomboid-panel: probed, not member-open
+			"100.94.209.99:9099",      // Stenio Sentinel health
+			"100.115.253.109:8083",    // ntfy
+		] },
+		{ "src": "100.115.253.109", "proto": "tcp", "accept": [
+			"100.94.209.99:81",
+			"100.94.209.99:9091",
+			"100.124.146.77:9091",
+			"100.94.209.99:8446",      // Frappe (Kuma monitor #123)
+			"100.82.51.112:5000",      // registry catalogue (Kuma #151)
+		] },
+		// docker-socket-proxy: closed between servers, open only to kavure (5a).
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["tag:server:2375"] },
+		// The WoL dispatcher and the workstation reach the relay / SSH on kururu:
+		{ "src": "tag:server", "proto": "tcp", "accept": ["100.127.188.45:22", "100.127.188.45:9096"] },
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["100.127.188.45:9100"] },
+		// Probers → the Funnel node (grant 11), and the peer-relay underlay (5e):
+		{ "src": "tag:server", "accept": ["tag:edge:443"] },
+		{ "src": "tag:server", "proto": "tcp", "accept": ["100.115.253.109:40000", "100.124.146.77:40000"] },
+		{ "src": "tag:server", "proto": "udp", "accept": ["100.115.253.109:40000", "100.124.146.77:40000"] },
+
+		// --- DENY PINS for the server class. `src` is an IP, never
+		// `tag:server`: kavure carries tag:server AND tag:monitoring, so a
+		// `tag:server → tag:server:3001` deny would be FALSE (5d grants it to
+		// kavure) and a passing CI would be a lie. This is the trap the old
+		// 22 tests fell into. ---
+		{ "src": "100.82.51.112", "proto": "tcp", "deny": [
+			"tag:server:2375", "tag:server:3001", "tag:server:3003",
+			"100.94.209.99:9091", "100.94.209.99:2049", "100.94.209.99:5000",
+		] },
+		{ "src": "100.94.209.99", "proto": "tcp", "deny": [
+			"tag:server:2375", "tag:server:3001", "tag:server:3003",
+			"100.94.209.99:9091", "100.94.209.99:2049", "100.94.209.99:5000",
+		] },
+		{ "src": "100.66.224.34", "proto": "tcp", "deny": [
+			"tag:server:2375", "tag:server:3001", "tag:server:3003",
+			"100.94.209.99:9091", "100.94.209.99:2049", "100.94.209.99:5000",
+		] },
+		// ybytu IS a prober (5d), so it keeps :3001 and kuaray:9091; the rest holds.
+		{ "src": "100.115.253.109", "proto": "tcp", "deny": [
+			"tag:server:2375", "tag:server:3003",
+			"100.94.209.99:2049", "100.94.209.99:5000",
+		] },
+
+		// --- Member DENY pins: infrastructure ports a member must NOT reach. ---
+		{ "src": "ceduardorodrig@gmail.com", "deny": ["tag:server:2375", "tag:server:2049", "tag:registry:5000"] },
+
+		// ==================================================================
+		// NOT PINNABLE — documented so the next agent does not "fix" it.
+		//
+		// • SHARED users (the game players): `autogroup:shared` is rejected
+		//   as a test `src` ("unknown user or host"), and naming the shared
+		//   user's e-mail is accepted by the parser but the test engine does
+		//   NOT model shared access — it asserts "want: Accept, got: Drop"
+		//   for a path that works live (tailscale#9259, verified 2026-10-13).
+		//   Grant (1b) is therefore guarded LIVE (a shared player connects),
+		//   not by CI.
+		// • The PEER RELAY capability (`tailscale.com/cap/relay`): app-level
+		//   (no `ip`), invisible to network-layer `tests`; covered by the
+		//   underlay pin above plus a live `tailscale status` check.
+		// • The Funnel attribute (`nodeAttrs.target = tag:edge`): app-level,
+		//   verified live.
+		// ==================================================================
+	],

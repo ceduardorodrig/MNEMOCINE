@@ -1,0 +1,11 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -69,7 +69,7 @@
+ 	// a rebuild, update the value here; `tailscale status --json` is the source.
+ 	"hosts": {
+ 		"psicopompo": "100.82.51.112",   // desk, NFS exporter, registry
+-		"kavure":     "100.124.146.77",  // Swarm leader, Homepage, Prometheus, DNS
++		"kavure":     "100.124.146.0/24",  // Swarm leader, Homepage, Prometheus, DNS
+ 		"kuaray":     "100.94.209.99",   // apps, WordPress, NPM
+ 		"ybytu":      "100.115.253.109", // AdGuard DNS, Uptime Kuma, exit node
+ 		"kururu":     "100.127.188.45",  // untagged WoL relay + node_exporter

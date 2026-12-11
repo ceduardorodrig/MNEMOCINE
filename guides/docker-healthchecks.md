@@ -28,7 +28,31 @@ Application rules:
 
 ## Exception: Distroless Containers → External Watchdog *(Historical Context)*
 
-`dnscrypt-proxy` (kavure) ran on an image **without a shell** → it could not execute an in-container healthcheck. It was monitored by [`scripts/dns-watchdog`](../../scripts/dns-watchdog/) (Rust) via `hl-dns-watchdog.timer` (2 min) on kavure — covering frozen process states. **Since 2026-10-08**, dnscrypt-proxy is disabled, and the same watchdog monitors **native `unbound`** via `--service unbound` (systemd alone cannot detect a "running but unresponsive" daemon; the probe with a unique test label also catches broken upstream links).
+`dnscrypt-proxy` (kavure) ran on an image **without a shell** → it could not execute an in-container healthcheck. It was monitored by [`provisioning/dns-watchdog`](../../../homelab/mnemocine-ops/provisioning/dns-watchdog/) (Rust) via `hl-dns-watchdog.timer` (2 min) on kavure — covering frozen process states. **Since 2026-10-08**, dnscrypt-proxy is disabled, and the same watchdog monitors **native `unbound`** via `--service unbound` (systemd alone cannot detect a "running but unresponsive" daemon; the probe with a unique test label also catches broken upstream links).
+
+## Exception: one-shot init containers *(measured 2026-12-04)*
+
+A service whose success signal is its **exit code** is not health-checkable: `restart: "no"` plus a dependant
+that waits with `depends_on: … condition: service_completed_successfully`
+([compose reference, `depends_on`](https://docs.docker.com/reference/compose-file/services/#depends_on)) means the
+container is already gone before a probe interval elapses — and a probe that fires during its wait loop reports
+`unhealthy`, so `autoheal` restarts a site creation halfway through. A healthcheck here is not "missing
+coverage": it is a defect waiting for the first slow deploy. `HEALTHCHECK` is described by Docker as a check of
+"a container's health on startup" ([Dockerfile reference](https://docs.docker.com/reference/dockerfile/#healthcheck)),
+which a container that exits 0 never reaches.
+
+The fleet's instance is the Frappe stack — `configurator`, `create-site`, `migrate`. One file in three identical
+copies (`sha256 4eb66ef8…`, checked 2026-12-04): `/mnt/NVME_PCI/homelab/miracena-infra/compose/frappe/compose.yml`
+(source), `/srv/data/miracena/frappe/compose.yml` on kuaray (live) and the NAS mirror. `configurator` (`:17`,
+`restart: "no"`), `create-site` (`:38`, waited for at `:44`) and `migrate` (`:76`, waited for at `:89`) are all
+of this class.
+
+**Known engine gap:** `INFRA-COMPOSE-HEALTHCHECK` does not honour the class and reports 6 warnings
+(3 services × 2 mirrored hosts) that are not defects. `INFRA-COMPOSE-RESTART-POLICY` already exempts them through
+`completed_successfully_targets()` (`governance/stenio/src/infra.rs:314`); the healthcheck branch
+(`governance/stenio/src/infra.rs:458`) never calls it. Teaching that branch the same exemption is the remediation.
+Do **not** silence it with `homelab.healthcheck: watchdog`: the label asserts an external watchdog, and none
+watches these three.
 
 ## Coverage Status (2026-10-09 — Fleet Aligned)
 
@@ -48,7 +72,7 @@ Application rules:
 
 ### ⚠️ Identified Orphan: `sae-core_asciline`
 
-The Swarm service `sae-core_asciline` (image `sumaenima-asciline-launch:latest`, port 8766, provisioned **2026-09-29**) **does not exist in the current `core.yml`** — it is a remnant of an earlier stack iteration (referred to in legacy docs as `n`/`sae-core_n`). It remains **without a healthcheck** until its final state is determined (removal, similar to `datavis`). It was left untouched during this pass.
+The Swarm service `sae-core_asciline` (image `sumaenima-asciline-launch:latest`, port 8766, provisioned **2026-09-29**) **does not exist in the current `core.yml`** — it is a remnant of an earlier stack iteration (referred to in legacy docs as `n`/`sae-core_n`). It was left untouched during this pass. **Closed 2026-12-04:** `docker service ls` on kavure lists 11 services and `sae-core_asciline` is not among them — the orphan is gone, so the note is historical only.
 
 > **Compose files created during this pass** (migrating former `docker run` commands): `dockerproxy` (ybytu, ybyra, psicopompo), `glances` (ybyra, psicopompo), `node-exporter` (psicopompo), and `adguardhome` (ybytu). All now adhere to config-as-code standards.
 
@@ -65,6 +89,7 @@ The governance engine contains a native sibling rule to `INFRA-COMPOSE-RESTART` 
 
 - **Severity:** `Warning` — non-blocking quality gate. Can be promoted to `Error` once all mirror copies are aligned and warning counts reach zero.
 - **Status (2026-10-09, updated):** Dropped from ~60 → **0 warnings** across all five hosts. The 09/10 pass closed the last items: legacy/duplicate stacks were **deleted** (not cold-stored) at the user's request, and every remaining service received an explicit `healthcheck` (real probes) or the documented `homelab.healthcheck: watchdog` label (distroless: `watchtower`). The `valheim` image embeds a native `HEALTHCHECK` (`pidof valheim_server.x86_64`), now mirrored in compose. Distroless/services covered by an external watchdog retain the label — note that the Homepage Docker chip cannot show internal health for those (it shows running only).
+- **Status (2026-12-04, measured):** fleet sweep of 88 containers — 78 running on the four reachable hosts (kavure 31, kuaray 30, psicopompo 8, ybyra 9 including the three `sae-edge` Swarm tasks) all report a healthcheck and `healthy`; ybytu's 10 were read from `/var/lib/docker` because its daemon socket was wedged (load 30, 952 MB RAM, `docker ps` stuck in `D`): the 5 that answered are `hc=ok` and the other 5 declare one in the mirrored compose, runtime unverified. **No live service is missing a healthcheck**; the only `hc=none` seen was `miracena-frappe-rc-create-site-1`, a one-shot of the rc130 rehearsal stack that disappeared mid-sweep. The 6 open `INFRA-COMPOSE-HEALTHCHECK` warnings are the one-shot class above, not coverage debt.
 - **Validation:** Synthetic tests (`--path` external target) confirm the rule triggers **only** on services missing both `healthcheck` and the exemption label. `cargo test` 20/20, `--self-test` 60/60, `--guardian` zero integrity violations.
 
 ## Useful Commands

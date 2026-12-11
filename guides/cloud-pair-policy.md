@@ -27,19 +27,20 @@ are not to be disabled.
 | Docker unit drop-in (order after remote mounts, stop timeout 30 s) | yes | yes | equal since 2026-11-29 (ordering counts from the next boot) |
 | Docker log rotation (`json-file`, 10 MB, 3 files) | written, read at the next daemon start | yes | converging |
 | Memory limits: glances 64M, node-exporter 48M, dockerproxy 32M, promtail 96M | yes | yes (no OOM kill after recreation) | equal since 2026-11-29 |
+| Collector budgets, `*` rows in `mnemocine/network/collector-budgets.txt` (GB-202) | hl-container-metrics 25 %/64 MiB, node-exporter 10 %/48 MiB, promtail 10 %/96 MiB, hl-netwatch-metrics 25 %/64 MiB (2026-12-06) | one row each, no `ybyra` override; every host caps the netwatch unit (`CPUQuota=`/`MemoryMax=`) | equal since 2026-12-04, netwatch since 2026-12-06; read by `stenio hostops collector-budget --host H` |
 | autoheal running (same environment) | yes (was exited since 11-27, started 11-29) | yes | equal |
-| Watchtower | every 24 h from container start, no cleanup | compose project, daily 03:00 America/Sao_Paulo, cleanup | open: owner step 4 puts the ybyra project on both |
+| Watchtower | every 24 h from container start, no cleanup | compose project, daily 03:00 America/Sao_Paulo, cleanup, 30 s timeout | role, accepted 2026-12-04 (HB-145): cleanup protects the re-provisioned 48 GB volume; both update every 24 h. Owner step 4 withdrawn |
 | Health and container metrics timers | active (restarted 2026-12-02 22:04 UTC), 90 s run bound | active, 90 s run bound | equal since 2026-12-02 (HB-146) |
 | netwatch, DNAT audit, etckeeper push, weekly hygiene, config-backup timers | yes | yes | equal |
 | Alerts `SmallHostLoadHigh` (both) and `CloudPairContainerExited` | in the repository change | in the repository change | merged and deployed 2026-12-02 (commit 31d70e1) |
 | User lingering for the admin user | yes | yes | equal since 2026-11-29 |
 | VM sysctl file (swappiness 60, page-cluster 0, watermark 100, min free 32 MB) | same | same | equal |
-| zram | zram-config, 952 MB, lzo-rle, priority 5 | zram-generator, `min(ram, 768)`, lz4, priority 100 | open: owner step 3; counts from the next reboot |
+| zram | zram-config, 952 MB, lzo-rle, priority 5 | zram-generator, `min(ram, 768)`, lz4, priority 100 | role, accepted 2026-12-04 (HB-145): lz4 spends less CPU on the edge, lzo-rle buys ratio where the host swaps harder; both keep zram above the swap file. Owner step 3 withdrawn |
 | Disk swap file | 4 GB, `pri=10,nofail` in fstab (live priority 1 until reboot) | 4 GB, `pri=10,nofail` | equal in fstab since 2026-11-29 17:13 UTC |
 | SSH daemon policy, fail2ban jail, journald defaults | same | same | equal |
 | Tailscale (SSH on, auto-update on) | plus exit node | no exit node | role |
 | Stenio binary on the host | none | none | equal |
-| Command-line tools (bat, duf, eza, fd, delta, hexyl, hyperfine, rg, sd, zoxide) and vnstat | installed | missing | open: owner step 2 |
+| Command-line tools (bat, duf, eza, fd, delta, hexyl, hyperfine, rg, sd, zoxide, dust, procs, ouch) | installed | installed 2026-12-04 (HB-145) | equal since 2026-12-04; `tokei`, `btm` and `vnstat` only here (role); `xh` absent on both |
 | snapd and the cloud vendor agent (snap) | not installed | installed, about 9 MB resident | open: owner decision |
 
 ## Differences justified by role
@@ -61,19 +62,22 @@ Automatic upgrades stay on.
    (`20-limits.conf`: `MemoryHigh=192M`, `MemoryMax=256M`, `CPUQuota=50%`, `Nice=19`, `IOWeight=50`,
    `TimeoutStartSec=45min`). The upgrade unit has the same resource values and no start timeout, so a package install
    is never killed by one. The seven-day `Result=success` observation is still open (HB-144).
-3. zram rule for both: `zram-size = min(ram, 768)`, `lz4` (lighter on CPU for these small VMs), priority 100, higher
-   than any disk swap ([zram-generator](https://github.com/systemd/zram-generator/blob/main/man/zram-generator.conf.md),
-   [swapon(8)](https://man7.org/linux/man-pages/man8/swapon.8.html)).
-4. Watchtower rule for both: the same compose project at 03:00, cleanup on.
+3. Withdrawn 2026-12-04 (HB-145): the hosts keep their own zram — `ybytu` `zram-config` 952 MB `lzo-rle` priority 5,
+   `ybyra` `zram-size = min(ram, 768)` `lz4` priority 100 — a role difference, not drift. Both keep zram above the
+   disk swap ([zram-generator](https://github.com/systemd/zram-generator/blob/main/man/zram-generator.conf.md),
+   [swapon(8)](https://man7.org/linux/man-pages/man8/swapon.8.html)). Measured use: 686 MB on `ybytu`, 432 MB on `ybyra`.
+4. Withdrawn 2026-12-04 (HB-145): watchtower stays different by role — `ybytu` `--interval 86400` with defaults,
+   `ybyra` the 03:00 compose project with cleanup.
 5. Keep the apt windows away from the backup windows (done).
 6. Move the notification and uptime services to a host that they do not watch (HB-117).
 7. Open decision, snapd: `ybyra` runs it for the cloud vendor agent; `ybytu` has none. Removing it deletes data,
    disabling it stops snap refresh (an automatic upgrade), adding it costs memory on the resolver.
 
-### Next reboot check (both hosts must match)
+### Next reboot check (both hosts)
 
-`swapon --show=NAME,SIZE,PRIO` (zram0 768M 100, swap file 4G 10), `cat /sys/block/zram0/comp_algorithm` (`[lz4]`),
-`systemctl is-enabled zram-config` on `ybytu` (disabled), and the apt and metrics timers active. No reboot was made.
+`swapon --show=NAME,SIZE,PRIO` (the zram device above the 4G swap file on both: `ybytu` 952M 5 / 4G 1, `ybyra` 768M 100
+/ 4G 10), `cat /sys/block/zram0/comp_algorithm` (`[lzo-rle]` on `ybytu`, `[lz4]` on `ybyra`), `systemctl is-enabled
+zram-config` on `ybytu` (disabled), and the apt and metrics timers active. No reboot was made.
 
 ## Applying and checking
 
@@ -81,6 +85,10 @@ Automatic upgrades stay on.
   `install-homelab-tools.sh` and `provisioning/prometheus/alerts.yml`.
 - `provisioning/tests/cloud-pair-parity-test.sh` fails on an undeclared difference between the two hosts in drop-ins,
   timer sets or alert expressions. It does not read the live hosts.
+- `stenio verify-host` with `[[parity.unit_timeouts]]` (GB-315) reads the live effective `TimeoutStartUSec`/
+  `TimeoutStopUSec` and names the `file:line` that set it: the main unit and every drop-in are merged in
+  lexicographic order (last wins, `systemd.unit(5)`), and the manager default is named when no file sets it.
+  `docker.service` with `min_stop_secs = 30` is the documented case; removing the timeout drop-in turns it red.
 - Changing a timer window with `daemon-reload` and a timer restart can start the apt run at once (`Persistent=true`).
 - Live checks must be light: one command at a time, with a timeout, no unbounded journal query, and not while
   `apt-daily-upgrade` is running. On `ybytu` also no journal query over days and no `docker info`.

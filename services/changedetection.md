@@ -1,12 +1,14 @@
 ---
-tags: [homelab, service, changedetection, monitoring, ybytu]
+tags: [homelab, service, changedetection, monitoring, kavure]
 ---
 
 # Changedetection.io
 
-Web page change monitoring and notification daemon. Runs on ybytu (Docker).
+Web page change monitoring and notification daemon. Runs on kavure (Docker).
 
-**Server:** ybytu
+> **Corrected 2026-12-06** — this page said ybytu. Measured: `ssh root@kavure docker inspect changedetection` → project `changedetection`, working dir `/srv/data/ops/changedetection`, published `100.124.146.77:8082->5000/tcp`; `ssh root@ybytu docker ps -a` shows no changedetection container.
+
+**Server:** kavure
 
 ## Deployment
 
@@ -44,8 +46,8 @@ services:
 
 ## Access
 
-- URL: `http://100.115.253.109:8082`
-- Tailscale DNS: `http://ybytu.chimaera-heptatonic.ts.net:8082`
+- URL: `http://100.124.146.77:8082`
+- Tailscale DNS: `http://kavure.chimaera-heptatonic.ts.net:8082`
 - API token: Settings → API
 - Notifications: ntfy (`ntfy://100.115.253.109:8083/chimaera-heptatonic`)
 

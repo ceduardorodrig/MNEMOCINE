@@ -1,6 +1,6 @@
 ---
 tags: [homelab, network, monitoring]
-pending: [HB-018]
+pending: []
 ---
 
 # Network Observability — Universal Path-Segment Model
@@ -42,8 +42,36 @@ The same model stays valid when the ISP, router or physical location changes: on
 - **Source of truth:** `MNEMOCINE-OPS/provisioning/scripts/netwatch-metrics.sh`
   (installed by `install-homelab-tools.sh`, `SHELL_TOOLS`).
 - **Units:** `MNEMOCINE-OPS/provisioning/systemd/hl-netwatch-metrics.{service,timer}` (every **15 s**).
+  **Measured 2026-12-06:** ybytu runs it at **60 s** — slowed deliberately on 2026-12-04 because the fork storm was feeding a memory-starved host (952 MB RAM, `pswpout` ~3.7k pages/s). The other four keep 15 s. Always read the timer on the host before quoting a cadence: `systemctl show -p TimersMonotonic hl-netwatch-metrics.timer`.
 - **Output:** `/var/lib/node-exporter/textfile/netwatch.prom` → read by the node_exporter
   textfile collector (same mechanism as `health_files.prom`, `smart.prom`, `containers.prom`).
+
+### Collector budgets — `collector-budgets.txt` (GB-202)
+
+The collectors themselves are workloads on 2 vCPU hosts, and until 2026-12-04 nothing read what
+they were allowed to spend. [`collector-budgets.txt`](collector-budgets.txt) is now the ceiling
+per collector (host, scope, name, CPU % of one core, MiB), and
+`stenio hostops collector-budget --host H` compares it with the host:
+
+- **unit** rows: `systemctl show` of every installed service (not a `'*.service'` glob, which
+  only sees the units loaded right now), reading `CPUQuotaPerSecUSec`, `CPUWeight`, `MemoryMax`
+  and `MemoryHigh`. No `CPUQuota`/`MemoryMax` is a finding, and so is a cap above the ceiling.
+  `CPUWeight=` is a proportional share and is reported, never counted as a cap.
+- **container** rows: `docker stats --no-stream`, i.e. what the container spends now, against the
+  ceiling. A collector present on the host with no row is also a finding, because its ceiling
+  would be unread.
+
+`--units-file`/`--stats-file` replay a captured dump, which is how the check is tested without
+systemd on the runner. Budgets: `mnemocine/network/collector-budgets.txt`. Rule detail:
+`stenio --explain OPS-COLLECTOR-COST-BUDGET`.
+
+> **2026-12-06 — fourth row: `hl-netwatch-metrics` 25 %/64 MiB.** Measured before writing it, one run
+> of `/usr/local/bin/netwatch-metrics.sh` with `/usr/bin/time -v` on every host that carries the unit:
+> 0.17–0.96 s of CPU inside a 3.8–6.7 s run, peak RSS 19–20 MiB (psicopompo exits before probing:
+> 0.00 s, 4 MiB). ybyra is the worst case at **17 % of one core**, so the 15 % cap ybytu had carried
+> since the 2026-12-04 relief would have throttled it into the next 15 s interval — the row is 25 %,
+> and all five hosts now cap the unit (`CPUQuota=25 %`, `MemoryMax=64M`; ybytu keeps 15 % because its
+> timer runs at 60 s, and its drop-in gained only `MemoryMax=64M`).
 
 ### Targets — `/etc/homelab/netwatch-targets.conf`
 One line per probe, `"<segment> <host-or-ip>"`; versioned templates in
@@ -128,5 +156,6 @@ Read the failing probe; the segment that fails points at the culprit:
 - [`topology.md`](topology.md) — physical topology, switch, IP allocation
 - [`tailscale.md`](tailscale.md) — tailnet, exit nodes, subnet router, peer relays
 - [`dns.md`](dns.md) — resolution chain
+- [`collector-budgets.txt`](collector-budgets.txt) — CPU/memory ceiling per collector (`OPS-COLLECTOR-COST-BUDGET`)
 - [`../services/monitoring.md`](../services/monitoring.md) — the observability stack
 - [`../guides/notification-methodology.md`](../guides/notification-methodology.md) — alert policy

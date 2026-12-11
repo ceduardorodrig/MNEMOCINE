@@ -1,6 +1,6 @@
 ---
 tags: [homelab, oracle, oci, cloud, tutorial, todo]
-pending: [HB-007, HB-008]
+pending: [HB-008, GB-567]
 ---
 
 # Always Free ARM VM (A1.Flex) Capture — Loop Design
@@ -215,6 +215,15 @@ gaps caused by reboots/suspends** on psicopompo, so the migration buys no cadenc
 from the live store; `agentic-ai` syncs psicopompo↔kuaray, not to kavure). Running the loop there
 today would resolve an outdated `TS_AUTH_KEY`. Revisit only if psicopompo stops being always-on.
 
+**Corrected 2026-12-06 (HB-115):** the copy on `kavure` is **not stale today**. Measured
+`sha256sum /home/kavure/.config/mnemocine/secrets.enc.env` → `59128c4c…`, byte-identical to
+`mnemocine/secrets.enc.env` in the vault (30062 bytes on both sides), with an mtime of
+**2026-12-04 05:10** on `kavure` against **2026-12-03 18:46** in the vault — so something did
+refresh it after the 2026-10-13 reading above, and the earlier "hash differs" no longer holds.
+*Who* refreshes it was not established in that measurement (the NAS mirror does not carry
+`.config/mnemocine/`, so it is not `config-backup`), and that is the leg still open: the migration
+argument above rested on an automatic refresh that exists but is undocumented.
+
 **Ready to be born tagged (2026-10-13):** the SOPS `TS_AUTH_KEY` now carries `tag:server`, so when a
 capacity window finally opens the VM will register with a tag identity and key expiry off — and the
 loop will **refuse** to launch if the key is ever missing (see *Identity & tags* above).
@@ -222,6 +231,40 @@ loop will **refuse** to launch if the key is ever missing (see *Identity & tags*
 **Soak result (verified 2026-11-26, HB-007 / HB-008):** still not captured; the timer is active and the last ticks are normal capacity misses (about 700 per full day on 11-22 to 11-24). On 2026-11-25 there were gaps of **471 min** (ending 18:03) and **133 min** (ending 21:21), inside home WAN outages (psicopompo `CONNECTED_SITE` 10:14–18:03 and 19:05–21:23); cycles were killed by `TimeoutStartSec=90` and logged nothing. The daily watchdog reads only the last 60 ticks, so it could not see a gap that had ended. Fix: MNEMOCINE-OPS PR #28 (24 h window, hourly).
 
 **Installed 2026-11-27 (HB-007):** the watchdog now scans the last 24 h (`ARM_WATCHDOG_WINDOW`) instead of the last 60 ticks and alerts on one gap of 30 min or 3 consecutive gaps over 5 min. Verified: `hl-arm-hunt-watchdog.service` `Result=success`, timer next run on the full hour, 704 ticks in the previous 24 h with a largest gap of 128 s. Rollback: `/usr/local/bin/arm-hunt-watchdog.prev-i1` and `/etc/systemd/system/hl-arm-hunt-watchdog.timer.prev-i1`, then `daemon-reload`.
+
+**Soak closed 2026-12-04 (HB-007):** the extended watchdog is armed (`hl-arm-hunt-watchdog.timer` enabled, active, hourly, `Persistent=true`) and the seven-day window is clean: 4 148 `arm-hunt` ticks, largest gap **4.5 min**, none above the 5-min threshold, and no alert in the watchdog journal. The loop still misses only on capacity (A1 2/12).
+
+## Measured state (2026-12-04, HB-008 — day 57)
+
+Re-checked on **psicopompo**: the loop is healthy; the VM still does not exist. Nothing was changed.
+
+| Check | Command | Result |
+|---|---|---|
+| Timer armed | `systemctl is-active hl-arm-hunt.timer` | `active`; last fire 19:00:45, next 19:02:45 |
+| Cadence | `/var/log/arm-hunt.log`, 4,056 ticks, 2026-11-29 00:41 → 12-04 19:00 | median gap **2.05 min**, **0** gaps > 5 min, ~700 ticks/day |
+| Outcome | `rg -ci 'no capacity\|sem capacidade' /var/log/arm-hunt.log` | **4,053 / 4,056** capacity misses; 3 transient; **0** `429` |
+| Captured? | `oci compute instance list --compartment-id <tenancy>` | only `ybyra` and `ybytu` (`E2.1.Micro`, RUNNING) — **no `ybytyra`** |
+| Sentinel | `ls /var/lib/arm-hunt/` | empty — no `done`, no `verify` |
+
+The log begins on 2026-11-29 because `/etc/logrotate.d/arm-hunt` is `weekly … copytruncate`: the 4,056
+ticks are one rotation, not the lifetime. The deployed script was rewritten on 2026-12-04 and now
+logs the capacity miss in English (`no capacity (A1 2/12)`), while the older lines are
+`sem capacidade` — that is why the check above matches both spellings; a `sem capacidade`-only
+count stops growing from that date. Since the 2026-10-29 count (14,615 ticks) the loop has added
+roughly **25,000** more attempts at ~700/day — 36 days with **zero** capacity windows for A1
+2 OCPU/12 GB in `SA-SAOPAULO-1-AD-1`. The host itself is not the variable: psicopompo rebooted twice
+on 2026-12-03 (19:18, 20:43) and the cadence shows no gap over 5 min.
+
+**What is left is a decision, not a defect.** Three owner calls, mutually exclusive:
+
+1. **Keep insisting on 2 OCPU/12 GB** (status quo — 57 days, no window).
+2. **Accept a fallback shape** (1 OCPU/6 GB): better availability odds, but it consumes the Always Free
+   A1 slot and reverses the 2026-10-29 decision, so it needs an explicit order — the loop has no
+   smaller-shape path by design.
+3. **Upgrade to PAYG** (card, ~US$100 pre-auth, no documented capacity gain) **or stop the loop** and
+   free the timer.
+
+The "idle reclamation / needs real work" caveat stays **moot** until an instance exists.
 
 ## See Also
 

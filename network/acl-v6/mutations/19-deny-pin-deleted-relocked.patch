@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -796,7 +796,6 @@
+ 		{ "src": "ybytu", "proto": "tcp", "accept": ["kuaray:81", "psicopompo:5000", "kuaray:8446"] },
+ 
+ 		// --- DENY pins: infrastructure ports a member must NOT reach. ---
+-		{ "src": "ceduardorodrig@gmail.com", "deny": ["tag:server:2375", "tag:server:2049", "tag:registry:5000"] },
+ 		// ...and a PURE server (kuaray, no tag:monitoring) must not reach the
+ 		// Docker socket proxy on kavure. `src: tag:server` would be FALSE here:
+ 		// kavure carries tag:monitoring too, so grant 5a can match it.

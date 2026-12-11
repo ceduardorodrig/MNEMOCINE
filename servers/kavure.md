@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, kavure, docker, storage, gaming, todo]
-pending: [HB-143]
+pending: []
 ---
 
 # kavure
@@ -27,17 +27,20 @@ pending: [HB-143]
 
 ## Operational Capabilities & Architecture
 
-- **Docker Swarm Manager (`role=core`):** Orchestrates the `sae-core` stack (PostgreSQL, Valkey, API `:9090`, Umami DB, backup daemon, and Asciline).
+- **Docker Swarm Manager (`role=core`):** Orchestrates the `sae-core` stack (PostgreSQL/pgvector, Valkey, API `:9090`, Umami DB, and the backup daemon on `:9092`). Verified 2026-12-04: `docker service ls` lists exactly these five services — `Asciline` is no longer part of the stack.
 - **Sumænimá Edge Standby:** Configured as backup failover node (`edge_backup=true`) hosting dormant standby replicas of `proxy`, `tunnel`, and `umami`.
 - **Game Server Host:** Dedicated containerized game environments:
-  - **Project Zomboid:** `danixu86/project-zomboid-dedicated-server` (active since 2026-08-06);
+  - **Project Zomboid:** `zomboid-panel` (`ghcr.io/fpsacha/zomboid-panel`, tailnet `:3001`); the `danixu86/project-zomboid-dedicated-server` container documented here is absent from `docker ps -a` (verified 2026-12-04);
   - **Minecraft Dominium:** Crafty Controller running Fabric Loader on Minecraft 1.21.1;
   - **Valheim:** Dedicated container server (`mbround18/valheim:3`).
 - **Homelab Automation (n8n, reactivated 2026-10-09):** Standalone n8n + `n8n-postgres` (`:5678`) for homelab workflows — **distinct** from the Miracena n8n on kuaray (not part of that stack). Its daily `pg_dump` writes to the NAS (see backups).
 - **Subnet Router (Activated 2026-10-05):** Advertises route `192.168.3.0/24` across the Tailnet, granting remote access to local IoT devices and home routers.
-- **DNS Core Resolver (2026-10-08):** Runs Pi-hole alongside a native **recursive `unbound`** instance (`127.0.0.1:5053`, DNSSEC validation). Monitored by a dedicated Rust watchdog (`hl-dns-watchdog.timer`).
+- **DNS Core Resolver (2026-10-08):** Runs Pi-hole alongside a native **recursive `unbound`** instance (`127.0.0.1:5053` and `100.124.146.77:5053`, DNSSEC validation — verified 2026-12-04). Monitored by a dedicated Rust watchdog (`hl-dns-watchdog.timer`).
 - **Social-media autopilot host (2026-10-19):** production scheduler for `SOCIAL-MEDIA-AUTOPILOT` — four `Type=oneshot` timers (publish/engage/metrics/learn). CPU-only: the LLM is cloud-first and the GPU fallback stays on psicopompo behind `hl-infer`. The **tenant** (packs, config, state) lives in `/home/kavure/autopilot/tenants/sumaenima/`; the repo is code only (HB-079). See [`../services/autopilot.md`](../services/autopilot.md).
+- **Short-video tooling (installed 2026-12-06, HB-078):** `ffmpeg` 6.1.1 (`/usr/bin/ffmpeg`) and Piper 1.2.0 (`/usr/local/bin/piper`, release files in `/opt/piper`, `libespeak-ng1` from apt) with the voice `/usr/share/piper-voices/en_US/en_US-lessac-medium.onnx`. The Piper → `ffmpeg` 1080×1920 H.264/AAC render is proven on this host; the video format itself stays off in the persona policy.
 - **Homepage Dashboard (migrated 2026-11-18, `HB-095`):** standalone container at `/srv/data/homepage/` serving `100.124.146.77:3003->3000/tcp` (UFW tailnet-only, `mem_limit: 256m`), reading local `/var/run/docker.sock` and remote `dockerproxy` on `ybytu`/`psicopompo`/`ybyra`/`kuaray`.
+- **Media, search & home (verified 2026-12-04):** `searxng-core` + `searxng-valkey` (`:8080`), `comet` (`:8000`), `aiostreams` (`:3000`), `navidrome` (`:4533`), `calibre` (`:8083`) and `homeassistant` (`:8123`, LAN) — all running and tailnet-published unless noted.
+- **Monitoring stack (verified 2026-12-04):** `monitoring-prometheus` (`:9091`), `monitoring-grafana` (`:3002`), `monitoring-loki` (`:3100`), `monitoring-alertmanager` (`:9093`), `monitoring-alertmanager-ntfy`, `monitoring-cadvisor`, `monitoring-promtail` and `node-exporter` (`:9100`).
 
 ## Storage Layout & Directory Structure
 
@@ -65,14 +68,17 @@ pending: [HB-143]
 | `hl-n8n-backup.timer` | 05:25 | Homelab n8n PostgreSQL | pg\_dump $\rightarrow$ NAS mirror (health stamp since 09/10) |
 | `hl-valheim-backup.timer` | 05:30 | Valheim world saves | rsync $\rightarrow$ NAS mirror |
 | `hl-sumaenima-backup.timer` | 03:00 | Sumænimá database & uploads | Borg + pg_dump $\rightarrow$ NAS mirror |
-| `stenio-hub-backup.timer` | 04:30 | Stenio shared work ledger | restore-proven snapshot in `/srv/data/stenio-hub/backup/` (14 kept); `latest.snapshot` is carried to the NAS by the 05:00 mirror |
+| `stenio-hub-backup.timer` | 04:30 | Stenio shared work ledger | restore-proven snapshot in `/srv/data/stenio-hub/backup/` (14 kept). Since 2026-12-04 the 05:00 mirror carries the whole `backup/` set — `hub-*.db`, exports, engine binary — and keeps `state/hub.db*` out (live WAL database) |
+
+Measured 2026-12-06 (HB-078, HB-136, HB-133): the 05:00 mirror copies `/srv/data` minus the `EXCLUDES`/`KEEP_EXCLUDED` lists of `/etc/config-backup.conf`; `/srv/data/valheim/backups` (1.5 GB) is still inside it and `.staging` no longer exists on the host; the run finished `OK kavure` at 05:10:30 (`/srv/health/config-backup-kavure-last-ok`). 0 of the installed `hl-*` units now differ from `provisioning/systemd` in `mnemocine-ops` (HB-133, measured 2026-12-06 17:42 BRT): 13 differed against `origin/main` — the 18 counted in the morning came from the stale checkout at `778e326` — and with the bind addresses, Valheim ceiling, health stamps and the whole kavure-only units declared in `provisioning/systemd/hosts/kavure/`, `--units` prints `units: PASS … differs=0` and a second run `installed=0`.
 
 ## Stenio shared work ledger (2026-11-27)
 
-`stenio-hub.service` serves the work ledger used by agents on every host (claims, hand-backs, owner questions, quota). Engine 4.51.0 (verified 2026-11-27); units from the engine repository (`deploy/hub/`).
+`stenio-hub.service` serves the work ledger used by agents on every host (claims, hand-backs, owner questions, quota). Engine **5.8.1** (verified 2026-12-04 20:11, `/usr/local/lib/stenio-hub/stenio --version` → `stenio 5.8.1`; binary replaced 19:45 that day); units from the engine repository (`deploy/hub/`). The ledger is at **schema 1** (`PRAGMA user_version` = 1, 11,001 events on 2026-12-05 00:38Z): a 5.9.0 first start migrates it to schema 2 in place and every 5.8.1 binary then refuses it, so the rollback of 5.9.0 is a **DB restore, not a binary swap** — proof, commands and limits in [`../backups/strategy.md`](../backups/strategy.md), section *Stenio hub ledger (kavure) — 5.9.0 / schema 2 gate*.
 
 - **Updates:** `stenio release-engine` rolls each release out to the targets of the engine repository file `deploy/rollout.toml` (this server first, with a ledger backup, a rollback copy `<path>.prev-<old>`, restart and health check; a failure restores the previous binary and stops), then to the client binaries on `kavure`, `kuaray` and `ybytu`, and checks version and sha256 parity.
-- **Rollback of 4.51.0:** on each target copy `<path>.prev-4.50.0` over `<path>` (with `sudo` for the service binary, then `systemctl restart stenio-hub`).
+- **Rollback of 5.8.1:** on each target copy `<path>.prev-5.8.0` over `<path>` (with `sudo` for the service binary, then `systemctl restart stenio-hub`). The target directory keeps every earlier rollback copy (`stenio.prev-4.50.0` … `stenio.prev-5.8.0`), so a multi-release jump is rolled back one step at a time.
+- **Rollback of 5.9.0 is different:** the migrated ledger (schema 2) stops the 5.8.1 binary with `ledger schema 2 is newer than this engine (1)`, so the binary copy alone does nothing. Full procedure — stop, keep `hub.db.schema2-<stamp>`, restore `backup/hub-20261205T003805015Z.db` over `state/hub.db` (0600, `stenio-hub`), restore `stenio.prev-5.8.1` (fallback `backup/stenio-5.8.1`), `hub audit` ok and `user_version` 1 **before** starting, then clients and the `miracena-stenio` image — in [`../backups/strategy.md`](../backups/strategy.md), section *Stenio hub ledger (kavure) — 5.9.0 / schema 2 gate*.
 - **Guard:** since 4.51.0 the harness hooks refuse a file edit inside another worker's live `tree:` claim; three expired or failed attempts of a row need `ssh -t kavure stenio-hub-owner reset-attempts --row <ID> --reason <why>`.
 
 - **Access:** listens on `127.0.0.1:8797`; published to the tailnet only by `tailscale serve` on `https://kavure.chimaera-heptatonic.ts.net:8443` (never Funnel). The existing tailnet policy covers it. Every request needs a per-client token.

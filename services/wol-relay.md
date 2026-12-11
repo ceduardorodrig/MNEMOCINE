@@ -135,6 +135,6 @@ curl http://100.82.51.112:9096/health
 ```
 
 ## See Also
-- [`../../servers/kavure.md`](../../servers/kavure.md) — Kavure dedicated server profile
-- [`../../servers/psicopompo.md`](../../servers/psicopompo.md) — Psicopompo workstation profile
-- [`../../servers/kururu.md`](../../servers/kururu.md) — Kururu 24/7 headless probe node
+- [`../../servers/kavure.md`](../servers/kavure.md) — Kavure dedicated server profile
+- [`../../servers/psicopompo.md`](../servers/psicopompo.md) — Psicopompo workstation profile
+- [`../../servers/kururu.md`](../servers/kururu.md) — Kururu 24/7 headless probe node

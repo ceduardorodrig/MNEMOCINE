@@ -1,0 +1,12 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -356,8 +356,8 @@
+ 		//      • ybytu:8443   Stenio owner alerts (`owner-signers.toml`
+ 		//        `[notify] url = "https://ybytu…:8443/alerts"`). It is
+ 		//        `tailscale serve`, NOT Funnel: ybytu carries no `tag:edge`.
+-		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:9090"] },
+ 		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:11434"] },
++		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:9090"] },
+ 		{ "src": ["tag:server"], "dst": ["kavure"], "ip": ["tcp:5053"] },
+ 		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8083"] },
+ 		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8443"] },

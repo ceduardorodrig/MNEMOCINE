@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -79,6 +79,7 @@
+ 	// Tailscale IP addresses, and subnet ranges. Deny-by-default: a path works
+ 	// only if a grant below covers it.
+ 	"grants": [
++		{ "src": ["tag:monitoring"], "dst": ["tag:server"], "ip": ["tcp:1-2374"] },
+ 		// ---------------------------------------------------------------------
+ 		// (1) Members reach the Homepage catalogue, NOT the infrastructure ports.
+ 		//     THE DESK IS IN `src` BY HOST ALIAS, NOT BY TAG (v5). psicopompo

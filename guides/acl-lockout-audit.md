@@ -33,7 +33,7 @@ ON, so `main` **is** the live policy).
 
 | Layer | Command | What it answers |
 |---|---|---|
-| **The policy (source)** | `gh api` / `curl -H "Authorization: Bearer $(sops-decrypt.sh TS_API_TOKEN)" https://api.tailscale.com/api/v2/tailnet/-/acl` | The raw grants, tags, tests (reformatted by the control plane — compare by content, not whitespace). |
+| **The policy (source)** | `gh api` / `curl -H "Authorization: Bearer $(/mnt/NVME_PCI/secrets/sops-decrypt.sh TS_API_TOKEN)" https://api.tailscale.com/api/v2/tailnet/-/acl` | The raw grants, tags, tests (reformatted by the control plane — compare by content, not whitespace). |
 | **The effective filter (oracle)** | `tailscale debug netmap \| jq '.PacketFilter'` **on each host** | The rules the control plane actually distributed. ⚠️ **It is per-node and INBOUND**: a host's `PacketFilter` only contains rules whose `dst` resolves to **that host**. To audit "can X reach service Y", read **Y's** netmap. |
 | **Who uses what** | `services-catalog.md` (the *who depends on it* column) · `ybytu:/home/ubuntu/homelab/homepage/config/services.yaml` (**the tiles = what the owner/family expect to click**) · `ports.md` §4 · the per-service docs | The **intent** layer — the expected-reach set. |
 | **The reality** | `ss -tlnp` / `ss -ulnp` per host · Uptime Kuma's monitors (`sqlite3 …/kuma.db "select name,type,url from monitor;"`) | What is actually listening / actually probed. |
@@ -43,6 +43,11 @@ its *expected-reach* set against the ports its rules carry; (3) every expected-b
 candidate gap; (4) confirm with a live probe; (5) a gap is **unambiguous** only when the use is
 proven (a tile/monitor/doc) **and** it is not an intentionally-excluded infra port.
 
+> **The netmap proves permission, not presence.** A grant of `ip: ["*"]` to `tag:server` gives every
+> server's filter the **union** of ports, so `:8085` (kuaray's WordPress) also sits as a dst on
+> `psicopompo` — read there on 2026-12-06. A port is live only where `ss -tln` shows it on the serving
+> host; the netmap alone cannot say which host serves it.
+
 ## 3. Consumer classes (live, 2026-10-13)
 
 | Class | Identity in the policy | Members |
@@ -50,7 +55,7 @@ proven (a tile/monitor/doc) **and** it is not an intentionally-excluded infra po
 | **Members** | `autogroup:member` (untagged user devices) | 8 devices: `kururu`, `Anansi`, `morfosear`, `DESKTOP-3J1Q05G`, `A55 de Anna`, `Tab S10 FE de Izabele`, `A73 de Izabele`, `Pira-Nuya` |
 | **Shared users** | `autogroup:shared` | 6 devices (the game players) |
 | **Servers** | `tag:server` | `psicopompo`, `ybytu`, `ybyra`, `kuaray`, `kavure` |
-| **Edge** | `tag:edge` | `ybyra`, `kavure`, `sumaenima` (100.75.200.18), `miracena` (100.82.64.78) |
+| **Edge** | `tag:edge` | `ybyra`, `kavure`, `sumaenima` (100.75.200.18), `miracena` (100.106.106.95 on 2026-12-04; was 100.82.64.78 when this audit was written — the container address changed) |
 | **Monitoring** | `tag:monitoring` | `kavure` (Prometheus/Grafana/Loki) |
 | **Subnet-router users** | `192.168.3.0/24` via `kavure` | members only |
 | **Exit-node users** | `autogroup:internet` via `ybytu`/`kavure` | members only |
@@ -94,7 +99,7 @@ proven (a tile/monitor/doc) **and** it is not an intentionally-excluded infra po
 | Navidrome (kavure) | `tcp:4533` | ✅ | grant (1) |
 | Calibre Web (kavure) | `tcp:8083` | ✅ | grant (1) |
 | WordPress (kuaray) | `tcp:8085` | ❌→✅ **fixed (PR #13)** | Homepage tile (`href http://kuaray:8085`); this row wrongly claimed grant (1) — the CI guard found `:8085` was never granted |
-| **Directus** (kuaray) | `tcp:8055` | ❌→✅ **fixed** | tile + Uptime Kuma |
+| ~~Directus~~ (retired 2026-10-31) | `tcp:8055` | — n/a | previous Miracena platform, deleted with HB-093; no container on any of the five hosts and no `:8055` in the netmap (2026-12-06) |
 | ~~Nuxt 3 (kuaray)~~ | `tcp:3003` | retired 2026-11-02 | dashboard retired and deleted; grant removed separately |
 | **NPM admin** (kuaray) | `tcp:81` | ❌→✅ **fixed** | tile + Uptime Kuma |
 | Transmission (kuaray) | `tcp:9091` | ✅ | grant (1) |
@@ -115,7 +120,7 @@ proven (a tile/monitor/doc) **and** it is not an intentionally-excluded infra po
 | Exit node | `autogroup:internet` | ✅ | grant (2) |
 | LAN via subnet router | `192.168.3.0/24` | ✅ | grant (3) |
 | A member's own devices | `autogroup:self` | ✅ | grant (7) |
-| SSH to servers | `tcp:22` | ✅ (admin) | `ssh` section + grant (6) |
+| SSH to servers | `tcp:22` | ✅ (admin) | `ssh` section + grant (6); **`psicopompo` runs no sshd** (`systemctl is-active ssh` → `inactive`, no `:22` listener, 2026-12-06) — work there is local `sudo -n` |
 | KDE Connect | `tcp/udp:1716` | ✅ | grant (12) |
 | **Another member's devices** (the *grande LAN*) | `autogroup:member` | ✅ **added 2026-10-13 (D11 / HB-063, PR [#14](https://github.com/ceduardorodrig/MNEMOCINE-ACL/pull/14))** | grant (7b); a **tagged** node is not a member, so the servers stay out of it — verified live (§10) |
 
@@ -294,6 +299,22 @@ tailscale debug netmap | jq '.PacketFilter'
 # A restored path (member path can only be pinned by CI; probe from a server/tailnet host).
 curl -sS --max-time 5 https://sumaenima.chimaera-heptatonic.ts.net/ -o /dev/null -w '%{http_code}\n'  # → 200
 ```
+
+## How to verify this worked
+
+The outcome is two facts per restored port: it is **permitted** by the policy and a **listener** exists on the host that serves it. One command on psicopompo covers the three PRs:
+
+```fish
+ss -tln | rg -o ':(47992|8085|10000)\b' | sort -u
+for h in kuaray kavure
+    echo "== $h"
+    ssh root@$h 'ss -tln | rg -o ":(47992|8085|10000)\b" | sort -u'
+end
+```
+
+Expected (2026-12-06 18:56 -03): `:47992`, then `== kuaray` / `:8085`, then `== kavure` / `:10000`. A missing line is a gap, not a pass — and `ssh root@psicopompo` is refused because that host runs no `sshd` (§4.1), which is why it is read locally.
+
+The policy half is the validator's empty object, `{}` (§5b); the Funnel is §9's `curl … -w '%{http_code}'` → `200`. `tailscale debug netmap` does **not** replace the `ss` half: its per-server port list is the union across `tag:server` (§2).
 
 ## 10. Residual findings reconciled (2026-10-13)
 

@@ -1,0 +1,53 @@
+# Collector budgets — the single source of truth for OPS-COLLECTOR-COST-BUDGET (GB-202).
+#
+# WHY THIS FILE EXISTS
+# ybytu and ybyra are 2 vCPU / 952 MiB hosts. A collector without a cgroup cap can take a whole
+# core and nothing reports it; on 2026-12-04 `kswapd0` was the top CPU consumer on ybytu while
+# `hl-container-metrics.service` and the monitoring containers ran without any declared ceiling
+# (mnemocine/servers/ybytu.md, "The real bottleneck is memory pressure"). This file declares the
+# ceiling per collector. The engine reads it and never carries a budget of its own: a new
+# collector is a data edit, exactly like mnemocine/network/gpu-consumers.txt for the GPU rule.
+#
+# FORMAT — one collector per line, five whitespace-separated fields:
+#   <host> <scope> <name> <cpu_pct> <mem_mib>
+#   host     '*' for every host, or the name used by `stenio hostops collector-budget --host`
+#   scope    'unit' (systemd unit) or 'container' (docker container)
+#   name     unit name ('.service' is appended when the suffix is omitted) or container name
+#   cpu_pct  ceiling as a percentage of ONE core, as `CPUQuota=` counts it; '-' = not checked
+#   mem_mib  ceiling of resident memory in MiB, as `MemoryMax=`/`mem_limit` count it; '-' = not checked
+# '#' starts a comment; blank lines are ignored. Both ceilings '-' is refused: the row would
+# catch nothing.
+#
+# HOW A ROW IS JUDGED
+# A unit must carry `CPUQuota=`/`MemoryMax=` at or below the ceiling: no cap is a finding, and a
+# cap above the ceiling is a finding. `CPUWeight=` is a proportional share, not a cap
+# (systemd.resource-control(5), CPUWeight=), so it is reported and never counted as a limit.
+# A container is judged on what `docker stats --no-stream` measures right now. A collector wired to
+# run (active, or `enabled`/`static` for a timer-driven service) with no row here is a finding: its
+# ceiling would be unread. A `disabled`, inactive unit that only looks like a collector is printed
+# as a note, never a finding: it cannot spend CPU, and ybytu carries a set of those dead copies.
+#
+# VALUES 2026-12-04 (why these numbers)
+#   hl-container-metrics  25 %: one run measured 5.5 s of CPU on ybyra (cloud-pair-policy.md), a
+#                         quarter-core cap still lets a run finish inside its 90 s bound.
+#   node-exporter         10 % / 48 MiB: the compose `mem_limit: 48m` already used on both hosts.
+#   promtail              10 % / 96 MiB: the compose `mem_limit: 96m` already used on both hosts.
+#
+# VALUES 2026-12-06 (hl-netwatch-metrics — the fourth collector row, GB-202)
+#   hl-netwatch-metrics   25 % / 64 MiB: one run of `/usr/local/bin/netwatch-metrics.sh` measured with
+#                         `/usr/bin/time -v` on the five hosts that carry the unit (2026-12-06, ~19:1x UTC):
+#                         0.00 s CPU / 4 MiB on psicopompo (exits before probing), 0.17-0.96 s CPU and
+#                         3.8-6.7 s wall on kavure/ybyra/kuaray/ybytu, peak RSS 19-20 MiB everywhere.
+#                         ybyra is the worst case at 17 % of one core inside a 7 s run, so ybytu's older
+#                         15 % cap would throttle it into the next 15 s interval; 64 MiB is 3x the peak.
+#                         The caps were deployed on all five hosts the same day (the rule counts a
+#                         collector with no `CPUQuota=`/`MemoryMax=` as a finding).
+#
+# Runbook: stenio hostops collector-budget --host ybytu
+#          stenio --explain OPS-COLLECTOR-COST-BUDGET
+# Policy: mnemocine/guides/cloud-pair-policy.md (both hosts, same change)
+
+* unit      hl-container-metrics   25  64
+* container node-exporter          10  48
+* container promtail               10  96
+* unit      hl-netwatch-metrics    25  64

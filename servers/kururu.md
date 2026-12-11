@@ -1,6 +1,6 @@
 ---
 tags: [homelab, server, kururu]
-pending: [HB-134]
+pending: [HB-134, HB-105]
 ---
 
 # Kururu — Dedicated Headless Node
@@ -14,7 +14,7 @@ Autonomous, ultra-low-power node in the Mnemocine homelab engineered from repurp
 | **Chassis / Device** | Samsung Galaxy Tab 3 Lite 7.0 (`SM-T110` / `samsung-goyawifi`) |
 | **SoC / Processor** | Marvell PXA986 (Dual-Core ARM Cortex-A9 @ 1.2 GHz) |
 | **Architecture** | `armv7l` (ARM 32-bit with NEON / VFPv3) |
-| **System Memory** | 1 GB LPDDR2 (~816 MB visible to kernel, **>770 MB free RAM**) |
+| **System Memory** | 1 GB LPDDR2 (~816 MB visible to kernel; **420 MB free at rest**, verified 2026-12-04 20:11, `free -m`: `free` = 420 of 816 MB, `buff/cache` 319) |
 | **Internal Storage** | 8 GB eMMC v4.5 (5.1 GB ext4 partition `/data` hosting the rootfs) |
 | **Wi-Fi** | Marvell SD8777 (802.11 b/g/n, native `sd8xxx` + `mlan` driver) |
 | **Power Consumption** | < 0.8 W idle by design; **≈0.68 W measured** over a 14 h discharge (2026-11-04) — backlight managed directly via `/dev/graphics/fb0` |
@@ -47,6 +47,11 @@ ssh root@100.127.188.45
 - **WOL Relay Daemon (`kururu-wake`):** Listens on port 9096 to dispatch L2 magic packets over local broadcast, awakening psicopompo and kavure on demand.
 - **Power & Graceful Shutdown Sentinel:** Monitors LAN host heartbeats to execute coordinated shutdowns during extended power outages.
 
+> **Verified 2026-12-04:** `ps` and `netstat` show `kururu-display`, `kururu-wake --daemon 9096`,
+> `kururu-sentinel`, `kururu-metrics` supervising `node_exporter` on `100.127.188.45:9100`,
+> `tailscaled`, Dropbear on `:22` and `wpa_supplicant`; there is still no service manager
+> (`rc-status` and `/etc/init.d` are absent).
+
 ## Boot Persistence
 
 - **Boot Hook:** Executed via `/system/etc/install-recovery.sh` on startup: initializes Wi-Fi (`wpa_supplicant`), Dropbear, `kururu-display`, `kururu-wake`, and `tailscaled`.
@@ -56,7 +61,7 @@ ssh root@100.127.188.45
 
 - **What runs:** `prometheus-node-exporter 1.8.0-r3` (apk), listening only on `100.127.188.45:9100`, and `netwatch-metrics.sh` every 15 s (targets in `/etc/homelab/netwatch-targets.conf`, textfile in `/var/lib/node-exporter/textfile`).
 - **Starter:** `/usr/local/bin/kururu-metrics` (source `provisioning/scripts/kururu-metrics` in MNEMOCINE-OPS) supervises both; log `/data/kururu-metrics.log` at boot. It runs as root because the Android kernel limits sockets.
-- **Boot:** four lines appended to the end of `/system/etc/install-recovery.sh` (`/system` remounted read-write, then read-only again). Syntax checked with `sh -n`; **not proven by a reboot**.
+- **Boot:** four lines appended to the end of `/system/etc/install-recovery.sh` (`/system` remounted read-write, then read-only again). Syntax checked with `sh -n`; **not proven by a reboot**. Measured **2026-12-06 (HB-134):** `/proc/uptime` on the tablet reads 2 776 782 s — about 32 days, so the last boot was around **2026-11-04**, three weeks *before* the 2026-11-27 edit. The hook has never been exercised since it changed; `node_exporter` (pid 15352) and `kururu-sentinel` (pid 18290) are up now, which proves the daemons, not the hook.
 - **Verified:** `wget` from the tablet returned the metrics. ACL grant MNEMOCINE-ACL PR #18 merged; Prometheus on kavure scrapes `100.127.188.45:9100` since 2026-11-27 (`up{instance="kururu"}` = 1, netwatch series present; rollback `prometheus.yml.bak-20261127-kururu` + `POST /-/reload`).
 - **Rollback:** copy `/proc/1/root/data/install-recovery.sh.prev-o1` back over the hook (remount `/system` with `busybox mount -o remount,rw /dev/block/mmcblk0p15 /proc/1/root/system`, then `ro`), kill `kururu-metrics` and `node_exporter`, `apk del prometheus-node-exporter`, remove the two scripts and the targets file.
 

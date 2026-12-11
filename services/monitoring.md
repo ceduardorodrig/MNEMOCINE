@@ -24,7 +24,8 @@ Central homelab monitoring and observability stack: host telemetry (node_exporte
 | monitoring-loki | Multi-tenant log aggregation | `3100` |
 | monitoring-promtail | Node log collector (kavure) | — |
 | monitoring-cadvisor | Container resource metrics (kavure) | internal |
-| monitoring-alertmanager | Routes firing alerts → **ntfy** (`/alerts`) | `9093` |
+| monitoring-alertmanager | Routes firing alerts → the bridge below | `9093` |
+| monitoring-alertmanager-ntfy | Alertmanager → ntfy webhook bridge (Go templates, §Alerting) | internal |
 
 ## Host Collectors (node_exporter Textfile Collector)
 
@@ -67,7 +68,7 @@ Custom metrics exported via the **textfile collector** (homelab standard — zer
 > - **End-to-End Validation (09/10):** Synthetic alert payload confirmed clean formatting in mobile `/alerts`.  
 > - **Bridge Failure Failure-Domain:** If the bridge crashes, Alertmanager cannot dispatch (webhook returns 5xx) — inspect `docker logs monitoring-alertmanager-ntfy`.
 
-> **Small-host load alert (2026-11-28, HB-117):** `SmallHostLoadHigh` in group `homelab` of `/srv/data/monitoring/prometheus/alerts.yml`: `node_load1{job="node",instance="ybytu"} > 8` for 10 min, `critical`. Limited to `ybytu` because a busy build host passes 8 normally. Tested with `promtool test rules` (fires at 12; silent at 8 and for another host; the test fails without the rule, with threshold 7 and without the host filter). `promtool check config` passed, reload HTTP 200, rule health `ok`. In the previous 7 days the 10-minute minimum was above 8 for about 64 sampled minutes. Delivery goes through `ntfy` on `ybytu` itself. Rollback: `cp -p alerts.yml.prev-hl2 alerts.yml` in that folder, then `POST /-/reload`.
+> **Small-host load alert (2026-11-28, HB-117):** `SmallHostLoadHigh` in group `homelab` of `/srv/data/monitoring/prometheus/alerts.yml`: `node_load1{job="node",instance=~"ybytu|ybyra"} > 8` for 10 min, `warning` (severity read from the live file on 2026-12-04 — this note said `critical`). Covers `ybytu` and `ybyra` since 2026-11-29 (it was limited to `ybytu` because a busy build host passes 8 normally). Tested with `promtool test rules` (fires at 12; silent at 8 and for another host; the test fails without the rule, with threshold 7 and without the host filter). `promtool check config` passed, reload HTTP 200, rule health `ok`. In the previous 7 days the 10-minute minimum was above 8 for about 64 sampled minutes. Delivery goes through `ntfy` on `ybytu` itself. Rollback: `cp -p alerts.yml.prev-hl2 alerts.yml` in that folder, then `POST /-/reload`.
 > **Alert rules are versioned and tested in the repository (HB-141, 2026-11-28).** Until this date `alerts.yml` existed only on `kavure` and its mirror, and no automatic `promtool test rules` ran anywhere. [`provisioning/prometheus/alerts.yml`](https://github.com/ceduardorodrig/MNEMOCINE-OPS/tree/main/provisioning/prometheus) is now the repository copy (sha256 `49c7a9ef3d304ac76981a3301455f711e87c8474d08276a7832e404e75a47228`, byte-identical to the live file on 2026-11-28) and `alerts.test.yml` carries the `SmallHostLoadHigh` case. The workflow `.github/workflows/prometheus-rules.yml` runs `promtool check rules` and `promtool test rules` with promtool **2.55.1** pinned by sha256 — the version `monitoring-prometheus` runs (`prom/prometheus:v2.55.1`); bump both together. Deploy is still manual: copy `alerts.yml` to `/srv/data/monitoring/prometheus/` keeping the previous as `alerts.yml.prev-<agent>`, then `POST /-/reload` on the Prometheus API. No installer copies the file today.
 > **Cloud-pair alert rules deployed (2026-11-29, AL1):** kavure's `alerts.yml` now matches the repository copy from MNEMOCINE-OPS PR #41 (24 alerting rules, `CloudPairContainerExited` added, `SmallHostLoadHigh` covers ybytu and ybyra). The previous file is kept as `alerts.yml.prev-al1`; the reload returned HTTP 200 and every rule reports health `ok`.
 > **Bridge delivery, 48 h to 2026-11-28 12:10 UTC (HB-118d):** `alertmanager_notifications_failed_total{integration="webhook"}` about 5 of 337 (1.5 %), far below the 91 % of the 2026-11-08 incident.
@@ -76,33 +77,43 @@ Custom metrics exported via the **textfile collector** (homelab standard — zer
 > going down produced dozens of simultaneous alerts (storm). Two rules added:
 > (1) a specific `NodeDown`/`n8nDown` inhibits the generic `PrometheusDown` for the same
 > `instance`+`job` (removed the duplicate pair that fired together every 4h); (2) `NodeDown`
-> inhibits every other warning/critical alert of the **same host** (disk, CPU, container, backup,
-> systemd) — the root cause is already the `NodeDown`. Validated with `amtool check-config`.
+> inhibits every other warning/critical alert of the **same host** (disk, CPU, container, systemd;
+> `BackupNotRun` was carved out on 2026-12-04 — see the GB-549 note below) — the root cause is already the `NodeDown`. Validated with `amtool check-config`.
 > Notification policy (priority, topics, anti-flap) is canonical in
 > [`../guides/notification-methodology.md`](../guides/notification-methodology.md).
+
+> **Inhibition hardening and rule selectors (2026-12-04, GB-549):** `alertmanager.yml` now carries **4** inhibit rules: the 48 h `BackupNotRun` page is explicitly exempt from the host-wide `NodeDown` silence (a falling host must not hide a dead backup — that was the defect found on 2026-12-04), and `ContainerRestarting` now inhibits `ContainerFlapping` with `equal: ['instance','name']` — the specific cause (state `restarting`, `for: 10m`) silences the generic consequence (3 restarts in 1 h) for the same container only, never for the host, and the target is a `warning`, so no page is lost. `ContainerFlapping` also gained `for: 15m`: it is the broadest container rule, so it must confirm for longer than the specific `ContainerRestarting` (10m) instead of firing the instant the third restart lands. In `alerts.yml`, 19 of the 20 expressions that had no `job=` selector now carry one (`job="node"` for the `node_exporter`/textfile families — CPU, filesystem, inodes, backup stamps, systemd, SMART, containers, NIC, ping, tailscale, ntfy stamp — and `job="hl-infer"` for the GPU gateway); the 20th, `PrometheusDown`, is deliberately left generic (`up{job!~"n8n|hl-infer"} == 0`), because it is the fallback for every other job. No `instance` matcher was added anywhere, because the selector must narrow by **source** and never by host: `count by(instance)` was identical before and after for every metric family, so host-wide coverage is unchanged. Validated with `promtool check rules` (26 rules) and `amtool check-config` (4 inhibit rules); both reloads returned HTTP 200. Rollback: `prometheus/alerts.yml.bak-20261204-rules` and `alertmanager/alertmanager.yml.bak-20261204-rules` (both under `/srv/data/monitoring/`). Re-read against the live files on 2026-12-04: 26/26 rule names and severities match, all 26 expressions carry a `job` matcher (`job="node"` for the node/textfile families, `job="hl-infer"` for the GPU gateway, `job="n8n"` for n8n, and `job!~"n8n|hl-infer"` for `PrometheusDown`), and Prometheus/Alertmanager report 26 rules and 4 inhibit rules, every rule `health=ok`. The repository copy (`MNEMOCINE-OPS`, HB-141) is **not** updated by this change: the sha256 recorded above no longer matches the live file until that PR lands.
+
+> **Inhibition matrix (live read, 2026-12-04):** four source→target pairs — `BackupNotRun`→`BackupLate` (`instance`,`job`), `ContainerRestarting`→`ContainerFlapping` (`instance`,`name`), `NodeDown|n8nDown`→`PrometheusDown` (`instance`,`job`), and `NodeDown`→any `warning|critical` except `NodeDown|PrometheusDown|BackupNotRun` (`instance`). The only critical target is `PrometheusDown`, and that pair is duplicate suppression, not a lost page: for `job="node"` the source is `NodeDown` (also critical) on exactly the same series, and the `n8nDown` leg can never match because `PrometheusDown` excludes `job="n8n"`. `BackupNotRun` is a source only, never a target.
 
 | Alert | Condition | Severity |
 |---|---|---|
 | `NodeDown` | `up{job="node"}==0` for 5m | critical |
+| `SmallHostLoadHigh` | `node_load1{job="node",instance=~"ybytu\|ybyra"} > 8` for 10m (HB-117) | warning |
+| `CloudPairContainerExited` | standalone cloud-pair container in `exited` state for 10m; Swarm task containers skipped (2026-11-29) | warning |
 | `HighCPU` | CPU > 90% for 10m | warning |
 | `DiskNearlyFull` | mount > 90% for 10m | warning |
 | `InodeNearlyFull` | inodes > 90% for 10m | warning |
-| `BackupNotRun` | backup health stamp age > 26h | critical |
-| `SystemdUnitFailed` | critical systemd unit in failed state | critical |
-| `SmartDiskError` | reallocated/pending/uncorrectable sectors > 0 | warning |
-| `SmartDiskTemp` | disk temperature > 55°C | warning |
+| `BackupLate` | backup health stamp age > 26h (`for: 30m`) | warning |
+| `BackupNotRun` | backup health stamp age > 48h (`for: 30m`) | critical |
+| `SystemdUnitFailed` | systemd unit in failed state (`for: 5m`) | warning |
+| `SmartDiskError` | reallocated sectors > 100, or pending/uncorrectable > 0 (`for: 10m`, `keep_firing_for: 10m`) | warning |
+| `SmartDiskTemp` | `smartmon_temperature_celsius{job="node"} > 55` (`for: 10m`) | warning |
 | `ContainerRestarting` | container in restarting state for 10m | warning |
-| `ContainerUnhealthy` | container whose healthcheck reports `unhealthy` for 5m (31/10/2026) | warning |
-| `ContainerFlapping` | `changes(homelab_container_started_seconds[1h]) >= 3`: crash loop or **autoheal churn** (31/10/2026) | warning |
+| `ContainerUnhealthy` | container whose healthcheck reports `unhealthy` for 15m, `keep_firing_for: 10m` (2026-12-03) | warning |
+| `ContainerFlapping` | `changes(homelab_container_started_seconds{job="node"}[1h]) >= 3 and on(name, instance) homelab_container_started_seconds{job="node"}` (`for: 15m`): crash loop or **autoheal churn** (31/10/2026) | warning |
 | `ContainerExitedNfs` | `calibre`, `navidrome` or `crafty-controller` in `exited` state for 10m (HB-100, added 2026-11-26) | warning |
-| `n8nDown` / `PrometheusDown` | scrape target unreachable | critical |
+| `n8nDown` | scrape target unreachable (`for: 5m`) | warning |
+| `PrometheusDown` | any scrape target down **except** `n8n` and `hl-infer`, which have their own rule (`for: 5m`) | critical |
+| `AlertAuditStale` | ntfy volume poller silent for more than 3h, or its stamp missing (`for: 30m`) | warning |
 | `NetworkCarrierDown` | physical NIC `carrier == 0` (20 s) | warning |
-| `NetworkRxErrors` | `increase(node_network_receive_errs_total[5m]) > 0` | warning |
+| `NetworkRxErrors` | `increase(node_network_receive_errs_total{job="node",device=~"en[ops].*"}[5m]) > 0` (`for: 1m`) | warning |
 | `NetworkRxMissed` | `delta(homelab_nic_errors{type=~"rx_missed.*"}[5m]) > 100` (`for: 5m`, `keep_firing_for: 5m`, updated 2026-11-17) | warning |
 | `NetPingLoss` | `homelab_net_ping_loss_ratio >= 0.5` (`for: 2m`, updated 2026-11-17) | warning |
 | `TailscaleHealthDegraded` | `homelab_tailscale_health == 0` (30 m) | warning |
-| `HlInferDown` | `up{job="hl-infer"} == 0` for 5m | critical |
+| `HlInferDown` | `up{job="hl-infer"} == 0` for 5m | warning |
 | `HlInferVramExhausted` | `hl_infer_vram_effective_free_bytes < 512 MiB` for 15m | warning |
+| `HlInferUnmanagedConsumer` | `hl_infer_unmanaged_consumers > 0` for 10m: a process holds VRAM without a lease (ADR-020) | warning |
 
 > **GPU arbitration group (added 12/10/2026):** `alerts.yml` group `gpu-gateway` watches the
 > centralized GPU inference gateway ([`hl-infer`](hl-infer.md)) on psicopompo. Losing it means the

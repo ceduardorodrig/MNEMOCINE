@@ -244,6 +244,10 @@ consumers' CI until a new tag is published. Evidence:
 command and the automation is designed for it.
 **Decision:** _open — owner (date: ____, why: ____)._
 
+> **Status 2026-12-04:** this section is the 2026-10-13 snapshot. The release happened — the engine
+> is at **v5.8.1** (`bedf6ef`) and `git tag --contains 757e434` starts at **v4.11.0** (the earlier
+> `v4.5.0-1-g757e434` / "untagged" state below is history).
+
 **(d) Official source to consult first.**
 [GitHub — *Releasing and maintaining actions*](https://docs.github.com/en/actions/how-tos/create-and-publish-actions/release-and-maintain-actions)
 (moving the `v1` track) and [`../../governance/release-policy.md`](../../governance/release-policy.md)

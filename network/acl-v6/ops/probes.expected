@@ -1,0 +1,26 @@
+# ops/probes.expected — what a MEMBER must still reach once the policy is in
+# force, probed from PROBE_HOST (kururu: untagged, wget + nc, NO curl).
+#
+#   label|target|kind|expected
+#
+# kind=http   the status line `wget -S` prints. No status line at all is
+#             reported as `no-response` and FAILS; it is never coerced to 000.
+# kind=port   the CONNECT result, `open` or `closed`. The denial is asserted on
+#             the connect, never on an HTTP code: 000 is what curl prints BOTH
+#             for a filtered port and for a successful connect to a listener
+#             that is not HTTP, so an HTTP code cannot tell those apart.
+#
+# The `closed` line is only meaningful beside a passing `open`/200 line from the
+# same host in the same run: verify.sh turns it into UNPROBED (a failed run)
+# when nothing connected, because then the denial proves nothing.
+#
+# MEASURED 2026-12-06 from kururu, against the policy STILL IN FORCE (v5):
+#   homepage  -> no-response (no member path to :3003 — the defect v6 fixes)
+#   ledger    -> open      (grant 1c is already live)
+#   frappe    -> no-response (:8446 absent from the live grant 1)
+#   nfs       -> closed    (with `ledger open` as the control in the same run)
+# The 200s below are the POST-APPLY targets, not values measured before the PR.
+homepage|http://kavure:3003/|http|200
+ledger|100.124.146.77:8443|port|open
+frappe-login|https://kuaray.chimaera-heptatonic.ts.net:8446/login|http|200
+nfs-denied|100.82.51.112:2049|port|closed

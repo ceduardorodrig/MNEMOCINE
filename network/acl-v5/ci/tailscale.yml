@@ -1,0 +1,73 @@
+name: Sync Tailscale ACLs
+
+# GitOps for the tailnet policy — Tailscale's official tailscale/gitops-acl-action recipe.
+#   - Pull request → runs the port-list check and the policy tests (changes NOTHING)
+#   - Push to main → runs the port-list check, then the tests and APPLIES
+#
+# Requirements (configure once in the repo, under Settings → Secrets and variables → Actions):
+#   TS_OAUTH_ID  — client ID of the federated credential (scope `policy_file`)
+#   TS_AUDIENCE  — audience of that credential
+#   TS_TAILNET   — tailnet name (next to the logo at the top of the admin console)
+#
+# Branch protection on `main`: the `acls` job must be a REQUIRED status check,
+# otherwise the port-list check is advice, not a gate.
+#
+# Documentation:
+#   https://github.com/tailscale/gitops-acl-action
+#   https://tailscale.com/kb/1581/workload-identity-federation
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  acls:
+    permissions:
+      contents: read
+      id-token: write # required for the action to obtain a JWT from GitHub (OIDC)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # v5 — THE PORT-LIST GATE. First step on purpose: it is the only check
+      # that can fail on an ADDED port (the vendor's `tests` cannot express
+      # "no port beyond this set" — every test destination is a single numeric
+      # port). It aborts the job, so on push nothing is applied.
+      - name: Committed port list
+        run: |
+          ./contrib/check-ports.sh policy.hujson acl-ports.expected.hujson
+
+      - name: Tests artifact matches the policy
+        run: |
+          ./contrib/slice-tests.sh --verify policy.hujson tests_block.hujson
+
+      - name: Fetch version-cache.json
+        uses: actions/cache@v5
+        with:
+          path: ./version-cache.json
+          key: version-cache.json-${{ github.run_id }}
+          restore-keys: |
+            version-cache.json-
+
+      - name: Deploy ACL
+        if: github.event_name == 'push'
+        id: deploy-acl
+        uses: tailscale/gitops-acl-action@v1
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tailnet: ${{ secrets.TS_TAILNET }}
+          action: apply
+
+      - name: Test ACL
+        if: github.event_name == 'pull_request'
+        id: test-acl
+        uses: tailscale/gitops-acl-action@v1
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tailnet: ${{ secrets.TS_TAILNET }}
+          action: test

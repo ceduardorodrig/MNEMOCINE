@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -539,6 +539,7 @@
+ 				"tailscale.com/cap/relay": [],
+ 			},
+ 		},
++		{ "src": ["tag:server"], "dst": ["autogroup:member"], "ip": ["*"] },
+ 	],
+ 
+ 	// Auto-approve subnet routes advertised by authorized admins/devices

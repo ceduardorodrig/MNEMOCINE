@@ -19,6 +19,10 @@ pending: []
 | anansi | `100.71.232.79` | Android Mobile Device |
 | kururu | `100.127.188.45` | Headless lightweight probe node (Samsung SM-T110 / Alpine Linux) |
 
+> **Verified 2026-12-04** against `tailscale status --json` on psicopompo: every IP above matches the live netmap (`Self.TailscaleIPs` / `Peer[].TailscaleIPs`), and `CurrentTailnet.MagicDNSSuffix` = `chimaera-heptatonic.ts.net`. The netmap holds **15** devices — 1 self (`Psicopompo`) + 14 peers — of which **8 are untagged** (verified 2026-12-04 20:11, `tailscale status --json`: `Self.Tags` = `tag:registry,tag:server`, `Peer[]` = 14). This table intentionally lists **infrastructure only**; the untagged devices are the family user devices (`a55-de-anna`, `a73-de-izabele`, `tab-s10-fe-de-izabele`, `desktop-3j1q05g`, `morfosear`, `pira-nuya`) plus the two probe/mobile rows shown above (`anansi`, `kururu`) — untagged by design (§Tagging), not missing. The six tagged peers are `kuaray`, `kavure`, `miracena`, `sumaenima`, `ybyra` and `ybytu-vnic`. The earlier "17 devices / six untagged" was a stale count.
+
+> **Per-host listeners, tags and the eight untagged names live in [`tailnet-census.md`](tailnet-census.md)** (measured 2026-12-04): the full 15-node table with `KeyExpiry`, the TCP/UDP listener list per host with owner and bind scope, and the port-collision table. This page keeps the netmap and the tagging rules; the census is the appendix a grant is checked against.
+
 ## Tagging — the applied map + the rules for future devices
 
 Since **2026-10-13** the tailnet is no longer flat: the infra devices carry **purpose tags**
@@ -26,7 +30,7 @@ Since **2026-10-13** the tailnet is no longer flat: the infra devices carry **pu
 and the policy targets them. The full guide is
 [`../guides/tailnet-tagging.md`](../guides/tailnet-tagging.md); this is the short version.
 
-**The applied map** (verified live 2026-10-13):
+**The applied map** (verified live 2026-10-13; **tags re-read 2026-12-04** from `tailscale status --json` → `Peer[].Tags`, all six unchanged):
 
 | Device | Tags |
 |---|---|
@@ -278,6 +282,10 @@ this section records **where it stands**.
 | **kavure** (`100.124.146.77`) | ✅ Yes | Residential WAN (PPPoE 1492) | ⚠️ Routes across local home link; subject to PPPoE MTU constraints (see [`mtu-pppoe.md`](mtu-pppoe.md)) |
 | psicopompo | ❌ No | — | Workstation node |
 
+> **Verified 2026-12-04.** From the **untagged** `kururu`: `tailscale exit-node list` lists both nodes (`100.124.146.77`, `100.115.253.109`) and `tailscale status` shows `offers exit node` on each line; on the hosts themselves `tailscale debug prefs` still carries `AdvertiseRoutes: ["0.0.0.0/0", "::/0"]` (kavure adds `192.168.3.0/24`) and `RelayServerPort: 40000`.
+>
+> ⚠️ **Trap — do not verify this from a tagged node.** On `psicopompo` (`tag:server`) the same command answers `no exit nodes found` and `status --json` reports `ExitNodeOption: false` for both, because the netmap is filtered by policy: exit nodes are granted to `autogroup:member`/`autogroup:internet`, and a tagged device is not a member. That output means *this node cannot use them*, **not** *the tailnet has none*.
+
 ### Exit Node Client Usage
 
 ```bash
@@ -298,6 +306,8 @@ tailscale set --exit-node=
 | Subnet Router | Advertised Subnet | Local Interface | Route Authorization | NAT Mechanism |
 |---|---|---|---|---|
 | **kavure** (`100.124.146.77`) | `192.168.3.0/24` | `enp1s0` (Gigabit Ethernet) | `autoApprovers` via GitOps (`MNEMOCINE-ACL`) | Linux Kernel Masquerade (iptables/nftables) |
+
+> **Advertisement verified, approval NOT verified (2026-12-04).** `tailscale debug prefs` on kavure lists `AdvertiseRoutes: ["0.0.0.0/0", "::/0", "192.168.3.0/24"]`, so the route is still offered. Whether it is **approved and installed** could not be measured from this fleet: every candidate client has `RouteAll: false` (`ybyra`, `ybytu`), and the LAN nodes keep `--accept-routes=false` on purpose (next section) — from psicopompo, `status --json` reports `PrimaryRoutes: null` for kavure, which is consistent with "not accepted here" and is **not** evidence either way. Re-check on a node with `RouteAll: true`: `tailscale status --json | jq '.Peer[]|select(.HostName=="kavure").PrimaryRoutes'` (expect `["192.168.3.0/24"]`).
 
 ### Operational Details
 - **Masquerade (SNAT):** Outbound traffic from the Tailnet into the home LAN is translated to kavure's local interface IP (`192.168.3.41`). Local devices (such as smart bulbs and the ISP ONT) see incoming requests originating directly from kavure, eliminating the need for custom static routes on the ISP gateway.
@@ -367,9 +377,21 @@ Tailscale Funnels expose designated local ports publicly via TLS without requiri
 
 | Endpoint | Funnel URL | Target Service |
 |---|---|---|
-| kavure | `kavure.chimaera-heptatonic.ts.net:10000` | AioStreams (`kavure:3000`) |
-| sumaenima (tunnel) | `sumaenima.chimaera-heptatonic.ts.net` | StênioBOT (via container tunnel `sae-edge_tunnel` proxying to `api:9090` on kavure) |
-| miracena (tunnel) | `miracena.chimaera-heptatonic.ts.net` | (histórico, desligado desde 2026-10-29; reabertura planejada, HB-091) WordPress (via container tunnel `miracena-tunnel` proxying to NPM `:80` → WordPress `:8085`) |
+| kavure | `kavure.chimaera-heptatonic.ts.net:10000` | AioStreams (`kavure:3000`) — `tailscale funnel status` on kavure: `https://…:10000 (Funnel on) → / proxy http://localhost:3000`; public A record present, `HTTP 200` (verified 2026-12-04) |
+| sumaenima (tunnel) | `sumaenima.chimaera-heptatonic.ts.net` | StênioBOT / Hub SPA (via container tunnel `sae-edge_tunnel` proxying to `api:9090` on kavure). Public A record `209.177.145.192/.97`, `HTTP 200` (verified 2026-12-04) |
+| miracena (tunnel) | `miracena.chimaera-heptatonic.ts.net` | **Client platform (Frappe)** via container tunnel `miracena-tunnel` → NPM `:80` → `miracena-frappe-frontend` (`127.0.0.1:8081`) on kuaray. **Correction 2026-12-04:** it is **live**, not "desligado desde 2026-10-29" — public A record `209.177.145.137/.38.181.54` exists and the URL answers `200` with the Frappe page (`Built on Frappe`) served from the `miracena` node `100.106.106.95`. HB-091 is therefore already satisfied / closable |
+
+> **Serve (tailnet-only) inventory — the other half, verified 2026-12-04** with `tailscale serve status` on each host. These are **not** Funnels and are reachable only inside the tailnet:
+>
+> | Host | Listen | Proxy to |
+> |---|---|---|
+> | psicopompo | `tcp://100.82.51.112:8384` | `127.0.0.1:8384` (Syncthing UI) |
+> | kuaray | `tcp://100.94.209.99:8384` | `127.0.0.1:8384` (Syncthing UI) |
+> | kuaray | `https://kuaray…:8446` | `http://127.0.0.1:8081` (Frappe frontend) |
+> | kavure | `https://kavure…:8443` | `http://127.0.0.1:8797` (stenio-hub ledger) |
+> | ybytu | `https://ybytu…:8443` | `http://100.115.253.109:8083` (Ntfy) — **was in neither doc** |
+>
+> A `tailscaled`-owned listener in `ss -lntp` is one of these mappings, not a service bind; record both hops (see [`ports.md`](ports.md) *How this table is verified*).
 
 > 🔒 **Regra de Simetria de Funnel (Hairpinning & MagicDNS):** Membros conectados à Tailscale resolvem `*.chimaera-heptatonic.ts.net` para o IP interno do nó via MagicDNS. Para evitar timeout na malha WireGuard, a tríade completa de portas oficiais do Funnel (`tcp:443`, `tcp:8443`, `tcp:10000`) é autorizada permanentemente para `autogroup:member` em nós `tag:edge` no repositório `MNEMOCINE-ACL` (PRs #15 e #16).
 
@@ -396,6 +418,8 @@ tailscale funnel off
 |---|---|---|---|
 | **ybytu** | `100.115.253.109` | `40000` | `0.0.0.0:40000` / `[::]:40000` (`tailscaled`) |
 | **kavure** | `100.124.146.77` | `40000` | `0.0.0.0:40000` / `[::]:40000` (`tailscaled`) |
+
+> **Verified 2026-12-04:** both hosts listen (`ss -lnup` → `tailscaled` on `0.0.0.0:40000` and `[::]:40000`) and both carry `RelayServerPort: 40000` in `tailscale debug prefs`. A peer is actually using it: `tailscale status` on `kururu` shows `ybytu … peer-relay 64.181.168.251:40000:vni:352`.
 
 ### Enabling Peer Relay on Host
 ```bash

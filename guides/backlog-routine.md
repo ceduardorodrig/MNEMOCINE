@@ -108,6 +108,12 @@ fix the link instead.
 The digest is the **review trigger**, not the review: open the backlog, reassess severity,
 close what finished, and promote ideas.
 
+A close is a proof, not a click: the closing note quotes the command (or the merged PR) that shows the
+row's acceptance is met, and a close with neither is `unproved` and stays open. A row handed back as done
+is not closed until someone closes it, naming the handback reviewed. The rule for every queue — and the
+counter-rule for `stale_receipt` — is
+[`../../governance/backlog-method.md`](../../governance/backlog-method.md) §10.
+
 ## Adding an item
 
 1. Pick the next free `HB-xxx` and add a row to the queue table:
@@ -161,6 +167,24 @@ stenio --explain DOC-BACKLOG-RECURRENCE
 | `HOMELAB-BACKLOG-STATE` | an id in both files, or a closed row left in the queue | move the row to the archive (or back to the queue) |
 | `DOC-BACKLOG-RECURRENCE` | a `Recurrence` / `Recurred-by` pair does not agree | make the pair point at each other |
 | Digest never arrives | timer inactive, or ntfy topic wrong | `systemctl list-timers hl-backlog-report.timer` |
+
+## How to verify this worked
+
+Two readings, the same command twice — before the wave and after it:
+
+```fish
+stenio --backlog | rg 'active queue'
+```
+
+Expected (2026-12-06 18:55 -03): one line per queue, `homelab (HB-) — active queue: 40 item(s), 122 archived`. `net` is the second count minus the first; `C` is the rows that left the queue **with a receipt**, not the rows a child claims it closed. A wave of forty children that leaves `40` is `net = 0` whatever it spent (tenth rite, 10c).
+
+The linkage itself is proved by the drift rules, not by the table looking right:
+
+```fish
+stenio --scope homelab 2>&1 | rg 'backlog issue|DOC-BACKLOG'
+```
+
+Expected: `2 backlog issue(s) across 40 active HB-* item(s)` and **no** `DOC-BACKLOG-DRIFT` line whose row is an `HB-`. Today's two are `BACKLOG-TABLE-INTEGRITY` on the archived rows `HB-093` and `HB-101` (8 cells against a 7-cell header) — a malformed archive row, not a broken link. Do **not** read `stenio hub status` as the receipt: on 2026-12-06 it answers `ledger unavailable: invalid /home/edu/.config/stenio/hub-remote.toml: TOML parse error at line 2` and `--scope homelab` downgrades `DOC-BACKLOG-OUTSIDE-ENGINE` to *not judged*.
 
 ## References
 

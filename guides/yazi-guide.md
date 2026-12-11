@@ -125,6 +125,6 @@ Yazi supports native Wayland mouse drag events (`mouse_events = [ "click", "scro
 ## Configuration Paths
 
 - **Keybindings:** [`~/.config/yazi/keymap.toml`](file:///home/edu/.config/yazi/keymap.toml)
-- **General Settings:** `~/.config/yazi/yazi.toml`
+- **General Settings:** `~/.config/yazi/yazi.toml` — **not present** on psicopompo (verified 2026-12-04); Yazi runs on its defaults. Create the file only when a non-default setting is needed.
 - **Hyprland Launcher:** [`~/.config/hypr/config/variables.lua`](file:///home/edu/.config/hypr/config/variables.lua) (`FILE_MANAGER = "nautilus"` — Yazi is **not** bound to `Super + E` since 12/10/2026)
 - **Window Rules:** [`~/.config/hypr/config/windowrules.lua`](file:///home/edu/.config/hypr/config/windowrules.lua) (class `yazi` floats centered at 45% width / 55% height).

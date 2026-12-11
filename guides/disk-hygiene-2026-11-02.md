@@ -86,7 +86,8 @@ What `--apply` removed cannot be restored, but it is regenerable output (cache a
 ## First Sunday runs (HB-098, verified 2026-11-26, psicopompo only)
 `journalctl -u hl-hygiene`: the runs of 11-08, 11-15 and 11-22 at 04:30 all reached `Finished`; each of the three logged an ntfy send (`ntfy: sent (priority low)` seen for 11-08, 11-15, 11-22). On 11-22 it removed two stale `target/debug` directories (hub server 2.6 GB, valheim 467 MB) and 394 cached packages (7.17 GiB). The other four hosts were not read in this check.
 
-`CARGO_TARGET_DIR` outside the vault is **not done**: `governance/stenio/target` is 23 GiB (excluded from Syncthing by `.stignore`, so it costs disk only). The engine hard-codes `target/release/stenio` (`governance/stenio/src/release_engine.rs:358,398`), so moving the directory needs an engine change first.
+`CARGO_TARGET_DIR` outside the vault is **not done**: `governance/stenio/target` is 32 GiB
+(`du -sh`, 2026-12-04; it was 23 GiB on 2026-11-26), excluded from Syncthing by `.stignore`, so it costs disk only. The engine hard-codes `target/release/stenio` (`governance/stenio/src/release_engine.rs:358,398`), so moving the directory needs an engine change first.
 
 **Other four hosts (verified 2026-11-28):** the 11-22 04:30 run on `kavure`, `kuaray`, `ybyra` and `ybytu` ended with `Result=success`. None sent a report, as designed: each logged `ntfy: not sent` (reclaimable below 5 GB and no mount under 15 % free; `kuaray` 4.4 GB, `ybytu` 4.2 GB). `psicopompo` 11-08 re-read: report sent. Next run 2026-11-29 04:30 on all five.
 

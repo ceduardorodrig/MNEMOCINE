@@ -1,0 +1,9 @@
+{
+  "hosts": {},
+  "grants": [
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"] }
+  ],
+  "tests": [
+    { "src": "ceduardorodrig@gmail.com", "accept": ["100.89.208.75:9999"] }
+  ]
+}

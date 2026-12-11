@@ -11,7 +11,7 @@ Home automation platform.
 **Funnel:** `kavure.chimaera-heptatonic.ts.net:10000`  
 **Internal URL:** `http://kavure.chimaera-heptatonic.ts.net:8123`  
 **Public URL:** `https://kavure.chimaera-heptatonic.ts.net:10000`  
-**Version:** 2026.8.2  
+**Version:** 2026.12.0 (image label `org.opencontainers.image.version`, read 2026-12-04; previously recorded 2026.8.2)  
 
 > **Status (16/08/2026):** **Fresh** configuration (data lost on 08/08 alongside CasaOS; onboarding completed 16/08).  
 > Container running with `cap_add: [NET_ADMIN, NET_RAW]` (recommended by official docs; **kavure lacks Bluetooth hardware** — integration removed). **HACS 2.0.5 installed and configured** (GitHub OAuth OK). **Tuya (cloud)** and **automatic backup** pending UI setup. Internal HTTP access + HTTPS via Tailscale Funnel.

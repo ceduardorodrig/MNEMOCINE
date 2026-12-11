@@ -136,6 +136,41 @@ UNKNOWN, static-> CableFault 0%                    "witness unknown: standing by
 UNKNOWN, moved -> PortableUsage 30%                "lifted, witness unknown: portable use"
 ```
 
+#### Checking that an alert can leave the tablet: `--test-alert`
+
+Sends one alert labelled `TEST ONLY, no outage` to `/alerts` through the same function a real one uses,
+logs the answer and exits (status 1 on failure). Like `--assess`, it never claims the pid file and never
+enters the state machine. It proves the delivery path, not that a state transition fires (HB-151).
+
+```sh
+ssh kururu /usr/local/bin/kururu-sentinel --test-alert
+xh 'http://ybytu:8083/alerts/json?poll=1&since=5m'     # the message must be in the server cache
+```
+
+Measured 2026-12-10 18:49:45: log line `[NTFY] alert delivered (HTTP/1.1 200 OK)`, ntfy message id
+`znRzbFakQ39w`. Every delivered alert now writes that line; before, only failures were logged.
+The binary installed that day is `sha256 f4a69ae4…`, previous one kept as
+`/usr/local/bin/kururu-sentinel.bak-20261210` (`b5121fe3…`). Rollback (the supervisor respawns it
+within 60 s; the pid file is moved aside because the old binary has the zombie bug below):
+
+```sh
+ssh kururu 'cp -p /usr/local/bin/kururu-sentinel.bak-20261210 /usr/local/bin/kururu-sentinel.new && mv /usr/local/bin/kururu-sentinel.new /usr/local/bin/kururu-sentinel && kill $(cat /data/kururu-sentinel.pid) && mv /data/kururu-sentinel.pid /data/kururu-sentinel.pid.rollback'
+```
+
+#### A dead daemon could not be restarted (fixed 2026-12-10)
+
+`kururu-wake` spawns the daemon and never waits on it, so a daemon that dies stays a zombie. The
+single-instance guard treated any existing `/proc/<pid>` as a live holder, so every respawn exited at
+once. Observed 2026-12-10 after a `kill -TERM`: down 18:49:54 to 18:54:49. The guard now reads the
+state letter in `/proc/<pid>/stat` (test `zombie_holder_is_taken_over`). Proven live the same day: pid
+17194, a child of the supervisor, was killed at 18:56:42 and pid 17655 had taken over by 18:57:57.
+
+Two things in `kururu-wake` remain as they were (verified 2026-12-10 in
+`crates/kururu-wake/src/main.rs`, `ensure_sentinel_running`): it does not reap its children, and it
+decides "already running" by finding the string `kururu-sentinel` in **any** command line. An SSH
+session that mentions the name therefore suppresses the restart for as long as it lasts. When
+restarting by hand, send the script on stdin (`ssh kururu 'sh -s' < script.sh`).
+
 #### Anti-Bounce Hysteresis & Leaky Bucket Drain
 To prevent state thrashing between `PortableUsage`, `CableFault` and `BlackoutPending`:
 - In `CableFault`, detecting physical pickup ($\Delta \ge 180$) transitions to `PortableUsage`. If smart lamps die, it escalates immediately to `BlackoutPending`.
@@ -319,5 +354,5 @@ cargo build --release -p kururu-sentinel --target armv7-unknown-linux-musleabihf
 ```
 
 ### Installation on Kururu
-* Binary: `/data/alpine/usr/local/bin/kururu-sentinel`
+* Binary: `/usr/local/bin/kururu-sentinel` (verified 2026-12-04: `pgrep -af kururu-sentinel` → `/usr/local/bin/kururu-sentinel`; siblings `kururu-wake`, `kururu-display`, `kururu-metrics` live in the same directory)
 * Persistence Hook: `/system/etc/install-recovery.sh` starts `kururu-sentinel` as a background daemon alongside `kururu-wake` and `kururu-display`.

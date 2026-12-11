@@ -1,0 +1,11 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -263,7 +263,7 @@
+ 			"src": ["tag:server"],
+ 			"dst": ["tag:server"],
+ 			"ip": [
+-				"tcp:22", "tcp:2377", "tcp:7946", "udp:7946", "udp:4789",
++				"tcp:22", "tcp:2377", "tcp:7946", "udp:7946", "udp:4789", "udp:*",
+ 				"tcp:22000", "udp:22000",
+ 				"icmp:*", "58:*",
+ 			],

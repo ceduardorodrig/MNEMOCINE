@@ -23,6 +23,10 @@ Docker 29.x utilizes the **containerd snapshotter**. Persistent data resides acr
 > ```bash
 > sudo rm -rf /var/lib/docker/containers/<64_HEX_CONTAINER_ID>
 > ```
+> ⚠️ **Only for a container Docker no longer knows about** (the `[Dead]`/nameless case above).
+> Deleting the directory of a registered container destroys its logs and state, and a wrong 64-hex
+> id deletes another container's data. Confirm the id with `docker ps -a --no-trunc` first; this is
+> an irreversible `rm -rf` as root.
 > **Prevention:** Always remove stopped containers (`docker container prune -f`) prior to pruning layer snapshots. Never manually purge `snapshots/` or `content/` with `rm -rf`.
 
 ### Builder Consolidation (2026-09-06)
@@ -47,6 +51,10 @@ The `nvme` Snapper configuration creates hourly timeline snapshots of the `/mnt/
 sudo snapper -c nvme list
 sudo snapper -c nvme delete --sync <snapshot_ids...>   # --sync forces synchronous extent release
 ```
+
+> ⚠️ **Snapshot deletion is permanent** — a deleted snapshot cannot be used as a rollback target
+> again, and any file that only exists inside it is gone. Delete only snapshots whose age/description
+> makes that acceptable, one batch at a time, and keep the newest working snapshot.
 
 > Snapshots covering Docker cache or intermediate layers have zero disaster recovery value. Live application databases and configuration repositories are independently protected via Syncthing, Restic, and `/mnt/BACKUP/configs-homelab`.
 

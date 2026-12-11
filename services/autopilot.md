@@ -1,6 +1,6 @@
 ---
 tags: [homelab, service, agents, kavure]
-pending: [HB-078]
+pending: []
 ---
 
 # Social-Media Autopilot (`SOCIAL-MEDIA-AUTOPILOT`)
@@ -335,10 +335,14 @@ bullets of the verification above.
   exits **1** (visible as a failed unit), but it reaches nobody. Existing queue items: **GB-166**
   (one command to classify host-down vs tailnet vs service) and **R7** of the Miracena observability
   audit (external heartbeat for the ntfy/Alertmanager chain).
-- **Short video** needs `ffmpeg` **and** `piper-tts` (with a voice `.onnx`). Neither is installed on
-  kavure; the format is off in the persona policy, so text and card posts are unaffected. **Planned in
-  the owner's roadmap** — tracked as **HB-078**; install them when the format is actually enabled, not
-  before.
+- **Short video tooling is installed on kavure and the path is proven (2026-12-06, HB-078):**
+  `ffmpeg` 6.1.1 (`/usr/bin/ffmpeg`), Piper 1.2.0 (`/usr/local/bin/piper`, unpacked from the
+  `2023.11.14-2` release into `/opt/piper`, `libespeak-ng1` from apt) and the voice
+  `en_US-lessac-medium` (`/usr/share/piper-voices/en_US/en_US-lessac-medium.onnx`, 63 MB). A render
+  test — Piper speech from a text line piped to `ffmpeg -c:v libx264 -c:a aac` — produced
+  1080×1920 `h264`/`yuv420p` + `aac` (probe output, receipt on HB-078). The format stays **off** in
+  the persona policy (`publishing.formats.video` defaults to 0 and is unset in every persona), so
+  nothing publishes video yet: the dependency is in place before the roadmap enables it.
 - **The old `var/` on psicopompo was removed on 2026-10-19** (owner decision, after the checksummed
   copy). The state lives on kavure **and** in the NAS mirror; a rollback copies it back from either.
 - **The chain is two providers, not three** (2026-11-06): `opencode` free model first, local Ollama as

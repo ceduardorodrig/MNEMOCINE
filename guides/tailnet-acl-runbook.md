@@ -217,9 +217,14 @@ does not block it. The tags are applied; the live map and the full rules are in
 > **To tag a *new* device** (e.g. `kururu` when it hosts a service), follow
 > [`tailnet-tagging.md`](tailnet-tagging.md) §6.
 
-## 6. Phase 3 — Tighten (remove `src:*`) — ⚠️ PENDING
+## 6. Phase 3 — Tighten (remove `src:*`) — ✅ APPLIED (2026-10-13)
 
-Open the second PR that **deletes** `{ "src": ["*"], "dst": ["*"], "ip": ["*"] }`. Everything that
+> **Status corrected 2026-12-04.** Phase 3 was merged and applied on 2026-10-13; the deployed
+> policy no longer contains `{ "src": ["*"], "dst": ["*"], "ip": ["*"] }` (verified against
+> `GET /api/v2/tailnet/-/acl`). The text below is the pre-merge plan, kept as history — read the
+> two gaps as **closed in that phase**, not as pending work.
+
+Phase 3 deletes `{ "src": ["*"], "dst": ["*"], "ip": ["*"] }`. Everything that
 must survive is then covered by the tag-based rules from Phase 1 and the tags from Phase 2 — **but
 the 2026-10-13 audit found two grant gaps that MUST be closed in the same PR, or the tighten
 breaks the spine:**

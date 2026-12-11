@@ -24,14 +24,14 @@ Automated music collection manager and acquisition pipeline.
 ## Physical File Pipeline & Storage Boundaries
 
 ```text
-1) ACQUISITION — Local disk on kuaray (/dev/sdb1)
-   - Transmission  → /mnt/storage/data/torrents/lidarr/      (Torrents via Prowlarr)
-   - slskd/soularr → /mnt/storage/data/downloads/soulseek/   (Soulseek P2P)
+1) ACQUISITION — Local disk on kuaray (root ext4 `/dev/sda2`; the 1 TB `/dev/sdb1` stays unmounted — its `/etc/fstab` line is commented since 28/08)
+   - Transmission  → /srv/media/torrents/lidarr/              (Torrents via Prowlarr)
+   - slskd/soularr → /srv/media/downloads/soulseek/          (Soulseek P2P)
 
 2) AUTOMATED IMPORT (Lidarr) — Cross-filesystem copy and purge
    - soularr triggers DownloadedAlbumsScan / ProcessMonitoredDownloads
-   - Moves files from /mnt/storage/data/{torrents,downloads}/<album>
-     → /mnt/storage/data/media/music/<artist>/<album>        (NFS export on psicopompo)
+   - Moves files from /srv/media/{torrents,downloads}/<album>
+     → /data/media/music/<artist>/<album> (= `/mnt/nas/media/music`, the NFS export on psicopompo)
 
 3) CANONICAL LIBRARY — Primary NAS storage on psicopompo (Btrfs)
    - /mnt/BACKUP/media/music (NFS export mounted on kuaray at /mnt/nas/media/music)
@@ -44,17 +44,19 @@ Automated music collection manager and acquisition pipeline.
 
 | Container | Internal Path | Host Path (kuaray) |
 |---|---|---|
-| `lidarr` | `/config` | `/DATA/AppData/lidarr/config` |
-| `lidarr` | `/data` | `/mnt/storage/data` (Accesses staging downloads) |
-| `lidarr` | `/data/torrents` | `/mnt/storage/data/torrents` |
-| `transmission` | `/data/torrents` | `/mnt/storage/data/torrents` |
-| `slskd` | `/app/downloads` | `/mnt/storage/data/downloads/soulseek` |
-| `soularr` | `/downloads` | `/mnt/storage/data/downloads/soulseek` |
+| `lidarr` | `/config` | `/home/kuaray/docker/lidarr/config` (verified 2026-12-04; previously `/DATA/AppData/lidarr/config`) |
+| `lidarr` | `/data/torrents` | `/srv/media/torrents` |
+| `lidarr` | `/data/downloads/soulseek` | `/srv/media/downloads/soulseek` |
+| `transmission` | `/data/torrents` | `/srv/media/torrents` |
+| `slskd` | `/app/downloads` | `/srv/media/downloads/soulseek` |
+| `soularr` | `/downloads` | `/srv/media/downloads/soulseek` |
 | `navidrome` | `/music` | `/srv/data/navidrome/music` (on kavure) |
 
 - **Lidarr Root Folder:** `/data/media/music` (Mounts NFS share from psicopompo).
 - **Transmission Client Integration:** Targets `100.94.209.99:9091`, urlBase `/transmission/`, category `lidarr`.
-- **Soularr Config:** `/DATA/AppData/soularr/config/config.ini` — see [`soularr-slskd.md`](soularr-slskd.md).
+- **Soularr Config:** `/home/kuaray/docker/soularr/config/config.ini` (host bind → `/data` in the container; verified 2026-12-04) — see [`soularr-slskd.md`](soularr-slskd.md).
+
+> **Staging paths re-measured (2026-12-06)** — `docker inspect lidarr transmission slskd soularr --format '{{range .Mounts}}{{.Source}}->{{.Destination}} {{end}}'` on kuaray returns `/srv/media/torrents`, `/srv/media/downloads/soulseek` and `/mnt/nas/media/music`. The former `/mnt/storage/data/{torrents,downloads}` still exist as empty root-owned directories on the **root** filesystem (`findmnt -T /mnt/storage` → `/dev/sda2 /`, `du` 4.0K/0K) and are **not** bind sources: a file written there never reaches a container, and `/mnt/storage` itself holds no mount.
 
 ## Operational Workflow
 
@@ -65,7 +67,7 @@ Automated music collection manager and acquisition pipeline.
 
 ## Troubleshooting
 
-- **`/data/torrents/lidarr` Warning:** The target path must exist on the host filesystem (`/mnt/storage/data/torrents/lidarr`, owned by user `kuaray`).
+- **`/data/torrents/lidarr` Warning:** The target path must exist on the host filesystem (`/srv/media/torrents/lidarr`, owned by user `kuaray`).
 - **Rescan Stalls on Wi-Fi:** Extensive full-library scans over wireless connections bottleneck throughput. Prioritize targeted `RefreshArtist` actions until dedicated Gigabit Ethernet cabling is connected.
 - **API Secret Store:** The 32-character Lidarr API key is secured inside SOPS (`LIDARR_API_KEY`).
 

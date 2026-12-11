@@ -1,0 +1,11 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -49,7 +49,7 @@
+ 	// ybyra = server+edge; ybytu = server+exit-node; sumaenima/miracena = edge
+ 	// (Funnel containers); kururu + every user device = untagged.
+ 	"tagOwners": {
+-		"tag:server":        ["autogroup:admin"],
++		"tag:server":        ["autogroup:admin", "autogroup:member"],
+ 		"tag:edge":          ["autogroup:admin"],
+ 		"tag:subnet-router": ["autogroup:admin"],
+ 		"tag:exit-node":     ["autogroup:admin"],

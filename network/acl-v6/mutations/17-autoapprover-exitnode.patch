@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -528,6 +528,7 @@
+ 
+ 	// Auto-approve subnet routes advertised by authorized admins/devices
+ 	"autoApprovers": {
++		"exitNode": ["autogroup:admin", "autogroup:member"],
+ 		"routes": {
+ 			"192.168.3.0/24": ["autogroup:admin", "ceduardorodrig@gmail.com"],
+ 		},

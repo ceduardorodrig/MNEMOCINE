@@ -1,0 +1,870 @@
+// ============================================================================
+// tailnet policy file — chimaera-heptatonic.ts.net
+// ============================================================================
+// SOURCE OF TRUTH for the tailnet ACL (GitOps via tailscale/gitops-acl-action).
+//
+// PHASE 3 (HB-049) — LEAST PRIVILEGE (2026-10-13).
+// The blanket allow-all grant `{ "src": ["*"], "dst": ["*"], "ip": ["*"] }`
+// has been DELETED. Every path that must keep working is now covered by an
+// explicit, PURPOSE-SCOPED grant below — no wildcard source/destination is
+// load-bearing any more. Each addition carries the evidence that motivated it
+// (catalogue / ports / live probe); see also
+// `../mnemocine/guides/tailnet-acl-runbook.md` §6 and `network/tailscale.md`.
+//
+// ACL v6 (2026-12-05) — THE GUARD IS ONE ARTEFACT.
+// `policy.lock` holds the sha256 of the canonical WHOLE document
+// (`jq -S -c` over this file after comment stripping: grants, tagOwners,
+// hosts, ssh, sshTests, autoApprovers, nodeAttrs, acls, tests). Any semantic
+// change anywhere fails `contrib/acl-check.sh` until the lock is regenerated,
+// and that two-file diff is where a widening becomes visible. The shape rules
+// beside it (ip syntax, the four wildcard grants, hosts /32, membership-based
+// server-plane closure, ssh and autoApprovers) hold even after a re-lock.
+// There is no second port list and no positional diff: do not add one.
+//
+// ⚠️ This repository is PRIVATE: the policy contains PII (the tailnet owner's
+//    login). Tailscale's docs are explicit: "Make sure this repository is
+//    private, as tailnet policy files contain personally identifiable
+//    information (PII)."
+//
+// References:
+//   - Syntax:  https://tailscale.com/kb/1337/policy-syntax
+//   - SSH:     https://tailscale.com/kb/1193/tailscale-ssh
+//   - DNS:     https://tailscale.com/kb/1054/dns
+//   - GitOps:  https://github.com/tailscale/gitops-acl-action
+// ============================================================================
+
+{
+	// Declare static groups of users. Use autogroups for all users or users with a specific role.
+	// "groups": {
+	//  	"group:example": ["alice@example.com", "bob@example.com"],
+	// },
+
+	// Define the tags which can be applied to devices and by which users.
+	//
+	// Tags describe PURPOSE, never ownership. User devices stay untagged and are
+	// reached through autogroup:member / autogroup:self. Ownership is
+	// `autogroup:admin` (the `[]` shorthand means the same thing).
+	// Applied map (verified live 2026-10-13): psicopompo = server+registry;
+	// kavure = server+subnet-router+exit-node+edge+monitoring; kuaray = server;
+	// ybyra = server+edge; ybytu = server+exit-node; sumaenima/miracena = edge
+	// (Funnel containers); kururu + every user device = untagged.
+	"tagOwners": {
+		"tag:server":        ["autogroup:admin"],
+		"tag:edge":          ["autogroup:admin"],
+		"tag:subnet-router": ["autogroup:admin"],
+		"tag:exit-node":     ["autogroup:admin"],
+		"tag:monitoring":    ["autogroup:admin"],
+		"tag:registry":      ["autogroup:admin"],
+	},
+
+	// v5 — SINGLETON HOSTS (2026-12-05).
+	// Every destination that is ONE machine is declared here once and referred
+	// to by alias in BOTH grants and tests, so a rebuild that changes a tailnet
+	// IP is a one-line edit here instead of a hunt through 20 literals.
+	// Section syntax: https://tailscale.com/kb/1337/policy-syntax — `hosts`,
+	// "define a human-friendly name for an IP address or CIDR range"; the alias
+	// is valid in `grants[].src/dst` and in `tests[].accept/deny`
+	// ("Host — Includes the Tailscale IP address in the `hosts` section").
+	// ⚠️ The alias does NOT follow the device: the value is a literal IP. After
+	// a rebuild, update the value here; `tailscale status --json` is the source.
+	"hosts": {
+		"psicopompo": "100.82.51.112",   // desk, NFS exporter, registry
+		"kavure":     "100.124.146.77",  // Swarm leader, Homepage, Prometheus, DNS
+		"kuaray":     "100.94.209.99",   // apps, WordPress, NPM
+		"ybytu":      "100.115.253.109", // AdGuard DNS, Uptime Kuma, exit node
+		"kururu":     "100.127.188.45",  // untagged WoL relay + node_exporter
+	},
+
+	// Define grants that govern access for users, groups, autogroups, tags,
+	// Tailscale IP addresses, and subnet ranges. Deny-by-default: a path works
+	// only if a grant below covers it.
+	"grants": [
+		// ---------------------------------------------------------------------
+		// (1) Members reach the Homepage catalogue, NOT the infrastructure ports.
+		//     THE DESK IS IN `src` BY HOST ALIAS, NOT BY TAG (v5). psicopompo
+		//     carries `tag:server` and a tagged device connects AS ITS TAG, so
+		//     closing grant (5) would cut the owner's own desk off the catalogue
+		//     (Homepage, NPM, Grafana, WordPress, n8n). `tag:workstation` — the
+		//     v4 answer — is gone: the vendor says not to tag end-user devices
+		//     ("Don't use tags to authenticate user-owned devices",
+		//     https://tailscale.com/kb/1068/tags), a tag REPLACES the device's
+		//     tag set through the API, and psicopompo already has a purpose.
+		//     COST, in one line: the desk gets exactly the member catalogue and
+		//     nothing more, but because it still carries `tag:server` it is the
+		//     union of both classes — the most privileged device in the tailnet.
+		//     NOTE: in a GRANT, each `ip` entry holds exactly ONE port or range —
+		//     a comma list (e.g. "tcp:80,443") is rejected with "only one port
+		//     range allowed". Ports are therefore one array entry each.
+		// ---------------------------------------------------------------------
+		{
+			"src": ["autogroup:member", "psicopompo"],
+			"dst": ["tag:server"],
+			"ip": [
+				"tcp:80", "tcp:443", "tcp:3000", "tcp:3001", "tcp:3002",
+				// `tcp:3003` — HOMEPAGE, the dashboard every member clicks. It
+				// was never in this list (acl-consolidated N2: the catalogue had
+				// :3001 zomboid-panel and not :3003), so the tile has been down
+				// for every member since phase 3. Measured: `docker ps` on kavure
+				// → `homepage … 100.124.146.77:3003->3000/tcp`.
+				"tcp:3003",
+				"tcp:4533", "tcp:5053", "tcp:5678", "tcp:8000", "tcp:8080", "tcp:8082",
+				"tcp:8083",				"tcp:8123", "tcp:8188", "tcp:8384", "tcp:8444",
+				// `tcp:8446` — Frappe for Miracena, served by `tailscale serve`
+				// on kuaray. Measured: `ss -lntp` → `100.94.209.99%tailscale0:8446
+				// tailscaled`. It was in grant (1) of v3/v4 (twice, in v3), and it
+				// is the client's ERP — not a widening invented here.
+				"tcp:8446",
+				"tcp:8686",
+				// `tcp:8766` was REMOVED 2026-10-13 (audit reconciliation): the
+				// `sae-core_asciline` service it would have granted does not
+				// exist — no container, image or published port on any node
+				// (network/ports.md §2.2 correction). It was a dead grant entry,
+				// not a live tile; nothing member-facing loses access.
+				"tcp:9090", "tcp:9091", "tcp:9093", "tcp:9095", "tcp:9096",
+				"tcp:9097", "tcp:9696", "tcp:18554", "tcp:18555", "tcp:25565", "tcp:61208",
+				"udp:53", "udp:25565",
+				// Games: the MEMBERS (owner + family) play too. The Minecraft port
+				// is already above; the Valheim, Zomboid and the Minecraft voice
+				// chat were missing — the tighten (phase 3) would have cut them.
+				"udp:24454", "udp:2456-2458", "udp:16261-16262",
+				// Catalogue gaps (2026-10-13 ACL lockout audit). These are the
+				// `href` targets of LIVE Homepage tiles (owner/family click them)
+				// and Uptime Kuma monitors that the phase-3 tighten silently cut:
+				// a tile whose port is absent renders "down" for every member.
+				// Evidence + methodology: mnemocine/guides/acl-lockout-audit.md.
+				"tcp:47992", // Punktfunk web console (psicopompo)
+				"udp:9777",  // Punktfunk native streaming, punktfunk/1 QUIC (psicopompo)
+				"tcp:3100",  // Loki (kavure) — Homepage tile
+				"tcp:81",    // Nginx Proxy Manager admin (kuaray) — Miracena tile
+				"tcp:5030",  // slskd (kuaray) — Homepage tile
+				"tcp:8191",  // Flaresolverr (kuaray) — Homepage tile
+				"tcp:8265",  // Soularr (kuaray) — Homepage tile
+				"tcp:3030",  // Vert (kuaray) — Homepage tile
+				// Caught by the new CI guard (see the `tests` section): the
+				// audit listed WordPress as covered, but grant (1) never
+				// carried :8085 — the Miracena "WordPress" tile (href
+				// http://kuaray:8085) was still down for every member. This
+				// completes PR #12's catalogue fix; additive, nothing else.
+				"tcp:8085",  // WordPress (kuaray) — Miracena tile
+				// Two Homepage hrefs a member clicks that were in NO list of
+				// this grant — only in grant (5d), the PROBERS' list — so the
+				// server side could read them and the member's tile could not
+				// (the same class as :3003 and :8085 above).
+				//   :9092 Sumænimá Backup health on kavure — the
+				//         "Sumænimá Backup" tile (services-catalog.md:75) and
+				//         the Homepage monitor `http://…:9092/health`
+				//         (services/homepage.md:143).
+				//   :9099 StênioSentinel on kuaray — tile `href:
+				//         http://kuaray:9099/health` (services/homepage.md:243);
+				//         the MCP surface on that port requires
+				//         `STENIO_MCP_TOKEN`, so the tile is what a member
+				//         clicks and the token is what bounds the endpoint.
+				"tcp:9092",  // Sumænimá Backup health (kavure) — Homepage tile
+				"tcp:9099",  // StênioSentinel MCP/audit UI (kuaray) — Homepage tile
+			],
+		},
+		// (1b) The SHARED users are the game players. They reach only the tailnet
+		// IP of the node shared with them (kavure, 100.124.146.77) — Tailscale's
+		// rule is that "shared machines do not advertise subnets to the tailnets
+		// they're shared into", so they have no LAN path. Grant exactly the game
+		// ports (Minecraft + voice chat, Valheim, Zomboid) so the tighten does
+		// not cut them.
+		// NOTE: cannot be pinned with a `tests` assertion — an autogroup is not a
+		// valid test `src` ("unknown user or host").
+		{
+			"src": ["autogroup:shared"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:25565", "udp:24454", "udp:2456-2458", "udp:16261-16262"],
+		},
+		// (1c) Members reach the PUBLIC Funnel nodes (tag:edge). MagicDNS
+		// resolves the portal/service names (sumaenima/miracena on :443, kavure
+		// on :10000 for AioStreams, or any future :8443 service) to the node's
+		// TAILNET IP — verified live: `getent hosts sumaenima.chimaera-heptatonic.ts.net`
+		// → 100.75.200.18, `getent hosts kavure.chimaera-heptatonic.ts.net` → 100.124.146.77
+		// — so a member's browser/app hits the Funnel port over the tailnet. Without
+		// this, public Funnel endpoints fail for tailnet members with connection
+		// timeout even though the public internet can reach them. `dst` is the
+		// edge class; we cover the full set of official Tailscale Funnel ports
+		// (:443, :8443, :10000) so any edge Funnel works universally.
+		{
+			"src": ["autogroup:member"],
+			"dst": ["tag:edge"],
+			"ip": ["tcp:443", "tcp:8443", "tcp:10000"],
+		},
+		// (1d) THE DESK REACHES THE STENIO LEDGER (v5). psicopompo's hub client
+		//      is configured against `https://kavure.chimaera-heptatonic.ts.net:8443`
+		//      (`~/.config/stenio/hub-remote.toml:1`), and 8443 on kavure is
+		//      `tailscale serve` in front of 127.0.0.1:8797. Grant (1c) covers
+		//      8443 only for `autogroup:member`, and the desk is not a member.
+		//      v4 pinned the literal 100.124.146.77 here and in its test — a
+		//      rebuild of kavure killed the path with every test green. v5 names
+		//      the host once, in `hosts`, and both sides follow it.
+		{
+			"src": ["psicopompo"],
+			"dst": ["kavure"],
+			"ip": ["tcp:8443"],
+		},
+		// (2) Exit nodes: members only — NEVER autogroup:shared.
+		// v6-wildcard-ok: internet-exit (owner decision; the only exit path).
+		{ "src": ["autogroup:member"], "dst": ["autogroup:internet"], "ip": ["*"] },
+		// (3) The subnet router is a path AROUND port rules if left uncovered.
+		// v6-wildcard-ok: lan (owner decision D11; quantified in the spec).
+		{ "src": ["autogroup:member"], "dst": ["192.168.3.0/24"], "ip": ["*"] },
+		// (4) Monitoring SCRAPES the exporters. The Prometheus/Grafana/Loki stack
+		//     runs on kavure (tag:monitoring — the SCRAPER), but node-exporter
+		//     (:9100) runs on EVERY host, and every host carries tag:server.
+		//     The scrape target is therefore tag:server, NOT tag:monitoring:
+		//     `dst: ["tag:monitoring"]` would only ever match kavure itself and
+		//     would leave every exporter on the other hosts unreachable.
+		//     Ports are the real cross-host scrape targets from kavure's
+		//     `prometheus.yml`: node-exporter :9100 (all five hosts), hl-infer
+		//     :9095 (psicopompo) and the n8n `/metrics` :5678 (kuaray, kavure).
+		{
+			"src": ["tag:monitoring"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:9100", "tcp:9095", "tcp:5678"],
+		},
+		// (4b) promtail is the LOG SHIPPER: it runs on every host (tag:server) and
+		//      pushes to Loki :3100 on kavure (tag:monitoring) — the REVERSE of the
+		//      scrape. Without this explicit direction the tighten silences the
+		//      whole log pipeline (each host's promtail-config.yml targets
+		//      http://100.124.146.77:3100/loki/api/v1/push).
+		{
+			"src": ["tag:server"],
+			"dst": ["tag:monitoring"],
+			"ip": ["tcp:3100"],
+		},
+		// (5) SERVER ↔ SERVER — a CLOSED port list (v5, 2026-12-05).
+		//     WHAT THIS REPLACES: `tcp:1-2374`, `tcp:2376-65535`, `udp:*`,
+		//     `icmp:*`, `58:*` — i.e. every port of every server, from any
+		//     server, for any host that ever received the tag.
+		//     The list below is not the old range in pieces: each entry is a
+		//     path that exists. Its guard is NOT a `tests` deny: the vendor's
+		//     test destinations are single numeric ports ("port is a single
+		//     numeric port", no ranges, no `*` — policy-syntax, `tests`), so
+		//     "no port beyond this set" is not expressible there. The guard is
+		//     `policy.lock` (whole document) plus the shape rules in
+		//     `contrib/acl-check.sh`: a range or a tcp/udp wildcard in any grant
+		//     that CONTAINS `tag:server` on both sides is refused even after a
+		//     deliberate lock regeneration. There is no second port list.
+		//       tcp:22         admin/rsync/config-backup (psico → kuaray)
+		//       tcp:2377       Swarm raft — kavure is the only listener
+		//       tcp/udp:7946   Swarm gossip (dockerd binds 0.0.0.0; ports.md:77)
+		//       udp:4789       Swarm VXLAN overlay (ports.md:78)
+		//       tcp/udp:22000  Syncthing between hosts (psico, kuaray, ybytu)
+		//       icmp/58        ping and path-MTU probing; carries no data path
+		//     Everything else the old range carried is dead (111, 20048, 2374,
+		//     2376), pinned to one destination (2049 → 5b, 5000 → 5c), a prober
+		//     path (5d), the relay underlay (5e) or a config-only path (5f).
+		//     WHY 2377/7946/4789 STAY `tag:server`: a node joining Swarm later
+		//     must not fail silently, gossip is bidirectional, and the gain of
+		//     pinning three IPs is smaller than the failure it invites.
+		{
+			"src": ["tag:server"],
+			"dst": ["tag:server"],
+			"ip": [
+				"tcp:22", "tcp:2377", "tcp:7946", "udp:7946", "udp:4789",
+				"tcp:22000", "udp:22000",
+				"icmp:*", "58:*",
+			],
+		},
+		// (5a) Only the Homepage host (kavure, tag:monitoring) reads the Docker
+		//      socket proxies.
+		{
+			"src": ["tag:monitoring"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:2375"],
+		},
+		// (5b) NFS — ONE destination, ONE port. psicopompo is the only exporter.
+		//      All four clients mount `vers=4.2,proto=tcp,sec=sys` (`findmnt -t
+		//      nfs4` on kavure, kuaray, ybyra, ybytu), so the v3 helper ports are
+		//      dead ends: rpcbind is loopback-only on the two client hosts that
+		//      still run it and nothing connects to `20048`. Pinning the
+		//      destination removes the lateral path where a newly tagged server
+		//      mounts every export of every peer.
+		//      ⚠️ This fixes WHO reaches 2049, not WHAT they may write: `sec=sys`
+		//      has no per-user authentication and `/etc/exports` still has 21 `rw`
+		//      client entries. The export layout is the fix (acl-hardening 3.2).
+		{
+			"src": ["tag:server"],
+			"dst": ["psicopompo"],
+			"ip": ["tcp:2049"],
+		},
+		// (5c) Image registry — pinned to the host that serves it.
+		//      `docker pull 100.82.51.112:5000/...` is how Swarm nodes fetch
+		//      images (ports.md:80, "Single source for Swarm images"). No running
+		//      container references it today: a deploy-time path, not a
+		//      steady-state one — kept, but only to psico.
+		//      THE PROBERS ARE IN `src` because Homepage (kavure) reads
+		//      `/v2/_catalog` from the server side and Kuma (ybytu) monitors that
+		//      endpoint (monitor #151). Without it, 5000 would have to stay in
+		//      (5d) as `dst: tag:server`, which opens 5000 on kuaray and ybyra
+		//      too. The prober selector is `tag:monitoring` + the `ybytu` alias:
+		//      NO NEW TAG (v4's `tag:prober` is gone). Cost: any future node that
+		//      carries `tag:monitoring` joins the prober set.
+		{
+			"src": ["tag:server", "tag:monitoring", "ybytu"],
+			"dst": ["psicopompo"],
+			"ip": ["tcp:5000"],
+		},
+		// (5d) THE PROBERS — the two sources that read the catalogue ON THE
+		//      SERVER SIDE, and the only ones allowed to touch these ports.
+		//        • kavure (tag:monitoring) runs Homepage at :3003 and probes the
+		//          `href`/`siteMonitor` targets of services.yaml (54 URLs).
+		//        • ybytu (alias, 100.115.253.109) runs Uptime Kuma and probes 50
+		//          monitors, 48 of them active (kuma.db, `monitor` table).
+		//      `"src": ["tag:monitoring", "ybytu"]` names exactly those two:
+		//      it needs no new tag, and it survives a rebuild the same way a tag
+		//      does because the alias lives in `hosts`. The list is the union of
+		//      both configs, minus what has no listener: `8082` is gone, and
+		//      `tcp:16261` (a UDP game port) has no TCP listener.
+		{
+			"src": ["tag:monitoring", "ybytu"],
+			"dst": ["tag:server"],
+			"ip": [
+				"tcp:80", "tcp:81", "tcp:3000", "tcp:3001", "tcp:3002",
+				"tcp:3030", "tcp:3100", "tcp:4533", "tcp:47992",
+				"tcp:5030", "tcp:5678", "tcp:8000", "tcp:8080", "tcp:8083",
+				"tcp:8085", "tcp:8123", "tcp:8188", "tcp:8191", "tcp:8265",
+				"tcp:8384", "tcp:8444", "tcp:8446", "tcp:8686", "tcp:9090",
+				"tcp:9091", "tcp:9092", "tcp:9093", "tcp:9095", "tcp:9096",
+				"tcp:9097", "tcp:9098", "tcp:9099", "tcp:9696", "tcp:61208",
+			],
+		},
+		// (5e) PEER-RELAY underlay. ybytu and kavure are the two relays: the
+		//      capability grant at the end of this list covers the app layer,
+		//      this one the transport, and only towards those two nodes.
+		//      `udp:40000` is measured (`ss -lnup` on both); `tcp:40000` has no
+		//      listener today and is kept because the relay's transport is not
+		//      documented per protocol — removing it would be an unverified cut.
+		{
+			"src": ["tag:server"],
+			"dst": ["kavure", "ybytu"],
+			"ip": ["tcp:40000", "udp:40000"],
+		},
+		// (5f) SERVICE-TO-SERVICE — five paths a socket census cannot show
+		//      (short-lived HTTP, one every few minutes). Each is proven by
+		//      configuration, not by an established socket:
+		//      • psico:9090   the public portal's WebSocket backend; the edge
+		//        nginx on ybyra sets `$ws_backend "http://100.82.51.112:9090"`.
+		//      • psico:11434  Ollama; the autopilot on kavure calls
+		//        `http://psicopompo:11434` through the `ollama-tailnet` forwarder.
+		//      • kavure:5053  unbound as AdGuard's upstream `tcp://100.124.146.77:5053`
+		//        (dns.md:66, :214). Without it DNS dies for every device.
+		//      • ybytu:8083   ntfy, fed by the Alertmanager bridge and by
+		//        `notify-backup-failure@.service` on every host.
+		//      • ybytu:8443   Stenio owner alerts (`owner-signers.toml`
+		//        `[notify] url = "https://ybytu…:8443/alerts"`). It is
+		//        `tailscale serve`, NOT Funnel: ybytu carries no `tag:edge`.
+		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:9090"] },
+		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:11434"] },
+		{ "src": ["tag:server"], "dst": ["kavure"], "ip": ["tcp:5053"] },
+		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8083"] },
+		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8443"] },
+
+		// ---------------------------------------------------------------------
+		// PHASE 3 additions — each one is a path that the allow-all rule used to
+		// cover implicitly and that the audit found load-bearing.
+		// ---------------------------------------------------------------------
+		// (6) SSH NETWORK PATH for admins. Tailscale SSH needs BOTH an `ssh` rule
+		//     (below) AND a network access rule on :22 (official SSH docs:
+		//     "the tailnet policy file must contain rules permitting both network
+		//     access and SSH access"). The `ssh` section grants the SSH
+		//     authorisation; this grant is the underlying TCP path.
+		//     `autogroup:admin` — the same src as the tagged-server `ssh` rules.
+		//     (tag:server → tag:server:22 is already covered by grant (5).)
+		{
+			"src": ["autogroup:admin"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:22"],
+		},
+		// (7) A member's OWN devices (autogroup:self): the personal device mesh
+		//     (phone ↔ laptop ↔ tablet) and the network path for the
+		//     `autogroup:member → autogroup:self` SSH rule. `autogroup:self`
+		//     matches only devices owned by the SAME user, so this is NOT a
+		//     wildcard: it never lets one member reach another member's devices,
+		//     and it never matches tagged infrastructure (tagged nodes stop
+		//     matching autogroup:self).
+		// v6-wildcard-ok: self (a member's own devices; owner decision).
+		{
+			"src": ["autogroup:member"],
+			"dst": ["autogroup:self"],
+			"ip": ["*"],
+		},
+		// (7b) MEMBER ↔ MEMBER — "the grande LAN" (owner decision D11, 2026-10-13).
+		//      Phase 3 left a member able to reach only their OWN devices (grant
+		//      7, `autogroup:self`), so one family member's device could no longer
+		//      reach another member's device and the Tailscale app trimmed those
+		//      peers from the netmap ("netmap trimming": visibility follows the
+		//      permits — a grant from A to B also makes each aware of the other).
+		//      The owner decided the family should live in ONE flat LAN: "quero a
+		//      gente vivendo em uma grande LAN".
+		//
+		//      WHY THE INFRA IS UNAFFECTED — a TAGGED node is NOT a member:
+		//      applying a tag REMOVES the device's user identity ("a device
+		//      cannot simultaneously have a user and a tag; adding a tag to a
+		//      device removes the associated user" — Tailscale tags doc). So a
+		//      `tag:server`/`tag:edge` node matches NEITHER side of
+		//      `autogroup:member`, and the servers stay OUTSIDE this grant with
+		//      their strict regime intact: grant (5) `tag:server ↔ tag:server`
+		//      plus the purpose-scoped `member → tag:server` catalogue. This is
+		//      the same reason `autogroup:self` (grant 7) never matched tags
+		//      ("autogroup:self does not apply to tagged devices").
+		//
+		//      THE CAUTION — the accepted cost is a lateral path AMONG USER
+		//      DEVICES: every member device can reach every OTHER member device
+		//      on any port. That is precisely the friction the owner rejected;
+		//      it does NOT widen the server surface. Reversal is one line:
+		//      delete this grant and CI `apply` restores the previous policy.
+		//
+		//      NOT PINNABLE BY `tests`: an autogroup is rejected as a test `src`
+		//      ("unknown user or host"), so this path is verified LIVE (two
+		//      member devices), not in CI. See acl-lockout-audit.md §5b/§4.1.
+		//      Sources: https://tailscale.com/kb/1337/policy-syntax
+		//        (`autogroup:member` is valid as BOTH `src` and `dst`; note that
+		//        `autogroup:self` "does not apply to tags"),
+		//      https://tailscale.com/kb/1068/tags (a tag removes the user identity),
+		//      https://tailscale.com/docs/concepts/device-visibility (netmap trimming).
+		// v6-wildcard-ok: member (owner decision D11, "a grande LAN").
+		{
+			"src": ["autogroup:member"],
+			"dst": ["autogroup:member"],
+			"ip": ["*"],
+		},
+		// (8) DNS — THE CLASSIC BREAKER. The tailnet nameservers are tailnet
+		//     peers (Pi-hole on kavure 100.124.146.77, AdGuard Home on ybytu
+		//     100.115.253.109) and MagicDNS (100.100.100.100) forwards every
+		//     query to them. The official DNS docs: "If an ACL or grant prevents
+		//     a device from accessing the global nameserver for the tailnet, the
+		//     device won't be able to resolve DNS queries." Pin exactly the two
+		//     resolvers on udp+tcp 53 (DNS falls back to TCP on truncation).
+		//     `autogroup:tagged` covers the tagged devices (servers, edge
+		//     containers); shared users never receive our DNS config, so they
+		//     need no rule.
+		{
+			"src": ["autogroup:member", "autogroup:tagged"],
+			"dst": ["kavure", "ybytu"],
+			"ip": ["udp:53", "tcp:53"],
+		},
+		// (9) SYNCTHING transport (the vault ↔ phones). The catalogue grant (1)
+		//     carries the web UI (:8384) but NOT the sync transport (:22000), so
+		//     once the phones leave the LAN their vault sync would fall back to
+		//     the public relays (or stall). Members → the sync hosts on tcp+udp
+		//     22000. (psicopompo ↔ kuaray is server → server, grant (5).)
+		{
+			"src": ["autogroup:member"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:22000", "udp:22000"],
+		},
+		// (10) WoL dispatcher & Server Admin → member relay (`kururu`).
+		//      • `tcp:9096`: The Homepage "Ligar" tiles hit the smart dispatcher on
+		//        ybytu (tag:server, :9096); it wakes hosts by calling the 24/7
+		//        `kururu-wake` relay on **kururu** — an UNTAGGED member device
+		//        (100.127.188.45) — before falling back to the x86 peers (grant 5).
+		//      • `tcp:22` (HB-106, 2026-11-03): `psicopompo` (the workstation from
+		//        which the owner and agents administer the fleet) is tagged
+		//        `tag:server`. Because a tagged device connects out as its tag and
+		//        stops matching `autogroup:member` / `autogroup:self`, Phase 3
+		//        blocked `psicopompo → kururu:22` (leaving only `:9096` and `:1716`
+		//        in `kururu`'s inbound `PacketFilter`). Pinning `100.127.188.45`
+		//        on `tcp:22` restores the tailnet SSH data path to `kururu` without
+		//        opening port 22 on phones or laptops.
+		{
+			"src": ["tag:server"],
+			"dst": ["autogroup:member"],
+			"ip": ["tcp:9096"],
+		},
+		{
+			"src": ["tag:server"],
+			"dst": ["kururu"],
+			"ip": ["tcp:22"],
+		},
+		// (10b) Prometheus on kavure (tag:monitoring) scrapes node_exporter on
+		//       `kururu` (HB-018). Grant (4) covers tag:server only; kururu is
+		//       untagged, so the scraper needs this pinned path. Port 9100 only.
+		{
+			"src": ["tag:monitoring"],
+			"dst": ["kururu"],
+			"ip": ["tcp:9100"],
+		},
+		// (11) Homepage → Funnel node. The Homepage dashboard (ybytu, tag:server)
+		//      health-checks the Sumænimá portal through MagicDNS, which resolves
+		//      to the Funnel node's tailnet IP (sumaenima 100.75.200.18:443) —
+		//      verified live (`ss` on ybytu: `next-server → 100.75.200.18:443`).
+		//      Without this the portal tile reads "down" while the public site
+		//      itself is fine. Servers → edge, :443 only.
+		{
+			"src": ["tag:server"],
+			"dst": ["tag:edge"],
+			"ip": ["tcp:443"],
+		},
+		// (12) KDE Connect (desktop ↔ phone). Live flow
+		//      `psicopompo → pira-nuya (100.89.208.75):1716`; KDE Connect rides
+		//      the tailnet when the phone is away from the LAN. Kept ON DOUBT —
+		//      it is a personal-device convenience with a LAN fallback, so it can
+		//      be dropped if the owner accepts LAN-only. tcp+udp 1716, BOTH
+		//      directions (either side may initiate).
+		{
+			"src": ["tag:server"],
+			"dst": ["autogroup:member"],
+			"ip": ["tcp:1716", "udp:1716"],
+		},
+		{
+			"src": ["autogroup:member"],
+			"dst": ["tag:server"],
+			"ip": ["tcp:1716", "udp:1716"],
+		},
+
+		// Peer Relays capability: authorize tailnet devices to use ybytu and kavure
+		// as high-throughput peer relays when direct connections are not possible.
+		// KEEP — ybyra depends on the relay (verified live).
+		//
+		// ⚠️ `src` MUST include the TAGGED nodes, not only `autogroup:member`.
+		// Before the fleet was tagged every device was `autogroup:member`; tagging
+		// REMOVED the infra devices from it (a device has a user identity OR a tag,
+		// never both — official docs). Regression verified live 2026-10-13: the
+		// `tag:server`/`tag:edge` nodes lost the relay and fell back to DERP —
+		// ybyra showed `relay "sao"` in `tailscale status`, and `cap/relay` was
+		// absent from psicopompo's `AllCaps`. `autogroup:tagged` is the documented
+		// complement ("any device that is tagged"; valid as a grant `src`), so
+		// `["autogroup:member", "autogroup:tagged"]` restores exactly the
+		// pre-tagging coverage. This mirrors grant (8) DNS, which already uses the
+		// same pair. (The explicit alternative — `tag:server` + `tag:edge` — was
+		// rejected: it would silently drop any future tagged role, and the pinned
+		// `dst` already bounds the blast radius.)
+		{
+			"src": ["autogroup:member", "autogroup:tagged"],
+			"dst": ["ybytu", "kavure"],
+			"app": {
+				"tailscale.com/cap/relay": [],
+			},
+		},
+	],
+
+	// Auto-approve subnet routes advertised by authorized admins/devices
+	"autoApprovers": {
+		"routes": {
+			"192.168.3.0/24": ["autogroup:admin", "ceduardorodrig@gmail.com"],
+		},
+	},
+
+	// Define postures that will be applied to all rules without any specific
+	// srcPosture definition.
+	// "defaultSrcPosture": [
+	//      "posture:anyMac",
+	// ],
+
+	// Define device posture rules requiring devices to meet
+	// certain criteria to access parts of your system.
+	// "postures": {
+	//      // Require devices running macOS, a stable Tailscale
+	//      // version and auto update enabled for Tailscale.
+	// 	"posture:autoUpdateMac": [
+	// 	    "node:os == 'macos'",
+	// 	    "node:tsReleaseTrack == 'stable'",
+	// 	    "node:tsAutoUpdate",
+	// 	],
+	//      // Require devices running macOS and a stable Tailscale
+	//      // version.
+	// 	"posture:anyMac": [
+	// 	    "node:os == 'macos'",
+	// 	    "node:tsReleaseTrack == 'stable'",
+	// 	],
+	// },
+
+	// Define users and devices that can use Tailscale SSH.
+	//
+	// FIX OF 2026-09-29 — why it is split into rules:
+	//   The default ACL used `action: "check"` for both non-root AND root, which
+	//   demanded browser reauthentication every 12h and broke headless automation
+	//   (deploy-swarm.sh opens SSH and cannot click the link).
+	//
+	//   SSH rules are evaluated from the MOST restrictive to the least (check
+	//   before accept), BUT a rule only matches if the requested SSH user is in
+	//   its `users` list. Since the `check` rule lists only `root`, a session as
+	//   `edu` (non-root) does not match it and falls through to `accept`.
+	//
+	//   NOTES:
+	//   - `dst: ["autogroup:self"]` (not `tag:server`): `autogroup:self` matches
+	//     user-owned devices; tagged devices stop matching it, which is exactly
+	//     why the tag-based rules below exist.
+	//   - `checkPeriod` is deliberately NOT declared: it only exists on
+	//     Premium/Enterprise plans, and the 12h default already applies.
+	//   - Tailscale SSH only uses accounts that ALREADY EXIST on the target host.
+	"ssh": [
+		// 1) A user's own untagged devices (non-root and root): accepted directly.
+		{
+			"action": "accept",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+
+		// 2) Tagged servers, administered by an admin: root → interactive check;
+		//    non-root → accept (headless automation cannot click a check link).
+		{
+			"action": "check",
+			"src":    ["autogroup:admin"],
+			"dst":    ["tag:server"],
+			"users":  ["root"],
+		},
+		{
+			"action": "accept",
+			"src":    ["autogroup:admin"],
+			"dst":    ["tag:server"],
+			"users":  ["autogroup:nonroot"],
+		},
+
+		// 3) HARD LESSON (2026-10-13, learned live): tagging a device REMOVES its
+		//    user identity — a tagged node connecting OUT has the tag as its src,
+		//    not a user. psicopompo (the machine the agents and the owner operate
+		//    from) is itself tag:server, so rule 2 could never match it and SSH to
+		//    every server was lost the moment the tag was applied. Servers
+		//    administrating servers is the intended trust zone: allow it, root
+		//    included (headless automation — rsync/config-backup — runs as root and
+		//    cannot click a `check` link).
+		{
+			"action": "accept",
+			"src":    ["tag:server"],
+			"dst":    ["tag:server"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+	],
+	"nodeAttrs": [
+		{
+			// Funnel policy: ONLY edge devices may open a public Funnel.
+			// `autogroup:member` was dropped in the Phase 3 tighten, so a regular
+			// member device can no longer expose a public Funnel. The Funnel
+			// nodes `sumaenima` (sae-edge_tunnel), `miracena` (miracena-tunnel)
+			// and `kavure` (AioStreams :10000) all carry `tag:edge` (verified
+			// live 2026-10-13).
+			// Learn more at https://tailscale.com/kb/1223/tailscale-funnel/
+			"target": ["tag:edge"],
+			"attr":   ["funnel"],
+		},
+	],
+
+	// ========================================================================
+	// Access-control tests (HB-049). Run on every policy change. If an
+	// assertion fails, Tailscale REJECTS the file (applies nothing) — this is
+	// what makes the PR flow safe. Available on all plans.
+	//
+	// PHASE 3: the allow-all grant is GONE, so these are now the real gate —
+	// the `accept` pins prove the load-bearing paths survived the tighten and
+	// the `deny` pins prove the infrastructure ports stayed closed. A test
+	// `src` cannot be an autogroup ("unknown user or host"), so a concrete
+	// member e-mail is used.
+	// ========================================================================
+	"tests": [
+		// ==================================================================
+		// THE CI GUARD (v5). Every assertion below is a path that must keep
+		// working or must stay closed. A failure makes Tailscale REJECT the
+		// file, so the PR flow cannot merge a silent cut.
+		//
+		// WHAT THESE TESTS CANNOT EXPRESS — read before adding a sentinel:
+		//   the vendor's test destination is `host:port` with "port a single
+		//   numeric port"; there are no ranges and no `*`
+		//   (https://tailscale.com/kb/1337/policy-syntax § Tests). So
+		//   "no port beyond this set" is NOT expressible here, and v6 does not
+		//   pretend otherwise: that guarantee belongs to `policy.lock` (the
+		//   whole document) plus the shape rules in `contrib/acl-check.sh`
+		//   (a range or tcp/udp wildcard in any grant containing tag:server
+		//   on both sides is refused even after a re-lock). Each guarantee:
+		//     • this file        — a named path still resolves (accept) and a
+		//                          named path is still dropped (deny);
+		//     • policy.lock      — the whole document is the reviewed one;
+		//     • acl-check.sh     — shape: ip syntax, the four wildcard
+		//                          grants, hosts /32, server-plane closure;
+		//     • live checks      — the netmap each node actually got.
+		//   A test `src` cannot be an autogroup ("unknown user or host"), so
+		//   member paths use the concrete owner e-mail and the desk paths use
+		//   the `psicopompo` host alias.
+		// ==================================================================
+
+		// --- Member → the catalogue (grant 1), TCP: one accept per tile
+		// port. Grouped by host so a diff reads like the catalogue. ---
+		{
+			"src": "ceduardorodrig@gmail.com",
+			"proto": "tcp",
+			"accept": [
+				// psicopompo
+				"tag:server:8384",  // Syncthing web (also kuaray)
+				"tag:server:47992", // Punktfunk console
+				"tag:server:9095",  // hl-infer (also minecraft-status on kavure)
+				"tag:server:8188",  // ComfyUI
+				"tag:server:61208", // Glances (every host)
+				"tag:server:9090",  // StênioREC
+				// kavure
+				"tag:server:80",    // Pi-hole admin
+				"tag:server:443",   // Pi-hole admin (TLS)
+				"tag:server:3000",  // AioStreams (also AdGuard on ybytu)
+				"tag:server:3001",  // Zomboid Control Panel
+				"tag:server:3002",  // Grafana (also Uptime Kuma on ybytu)
+				"tag:server:3100",  // Loki
+				"tag:server:4533",  // Navidrome
+				"tag:server:5678",  // n8n
+				"tag:server:8000",  // Comet
+				"tag:server:8080",  // SearXNG
+				"tag:server:8083",  // Calibre Web (also Ntfy on ybytu)
+				"tag:server:8123",  // Home Assistant
+				"tag:server:8444",  // Crafty Controller
+				"tag:server:9091",  // Prometheus (also Transmission on kuaray)
+				"tag:server:9093",  // Alertmanager
+				"tag:server:9096",  // WoL dispatcher
+				"tag:server:9097",  // unbound status
+				// kuaray
+				"tag:server:3030",  // Vert
+				"tag:server:5030",  // slskd
+				"tag:server:8085",  // WordPress (Miracena) — the guard caught this
+				"tag:server:81",    // Nginx Proxy Manager admin
+				"tag:server:8191",  // Flaresolverr
+				"tag:server:8265",  // Soularr
+				"tag:server:8686",  // Lidarr
+				"tag:server:9696",  // Prowlarr
+				// ybytu
+				"tag:server:8082",  // Changedetection
+			],
+		},
+
+		// --- Member → the GAMES (grant 1), UDP. ---
+		{
+			"src": "ceduardorodrig@gmail.com",
+			"proto": "udp",
+			"accept": [
+				"tag:server:25565", // Minecraft (Java + Bedrock)
+				"tag:server:24454", // Minecraft voice chat
+				"tag:server:2456",  // Valheim (grant: udp:2456-2458)
+				"tag:server:16261", // Project Zomboid (grant: udp:16261-16262)
+				"tag:server:9777",  // Punktfunk native streaming (QUIC)
+			],
+		},
+
+		// --- Member → the PUBLIC portals and Funnels (grant 1c). ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["tag:edge:443", "tag:edge:8443", "tag:edge:10000"] },
+
+		// --- THE MEMBER KEEPS THE LEDGER, AND THE ASSERTION NAMES THE HOST.
+		// `kavure:8443` is the hub endpoint `~/.config/stenio/hub-remote.toml:1`
+		// points at, and a MEMBER reaches it only through grant (1c)
+		// (`autogroup:member → tag:edge`) — grant (1) carries 8444 and 8446,
+		// never 8443. So removing `tag:edge` from kavure cuts every member's
+		// ledger, and before this block the suite stayed green: no assertion
+		// mentioned the host or the tag. `kavure:3003` rides along because it
+		// is the Homepage tile the ledger is opened from. Host aliases are
+		// valid test destinations ("Host — includes the Tailscale IP address
+		// in the `hosts` section", https://tailscale.com/kb/1337/policy-syntax
+		// § Tests), so the pin follows a rebuild instead of a literal.
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["kavure:8443", "kavure:3003"] },
+
+		// --- The two Homepage hrefs added to grant (1) in this pass: the
+		// backup-health tile on kavure (:9092) and the StênioSentinel tile on
+		// kuaray (:9099). Both were only in the probers' list, so the server
+		// side could read them and the member's click could not.
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["kavure:9092", "kuaray:9099"] },
+
+		// --- Member → SSH (grant 6 network path + the `ssh` section). Both
+		// are required for Tailscale SSH; the sshTests below pin the auth. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22"] },
+
+		// --- Member → the LAN behind the subnet router (grant 3). A test
+		// `dst` cannot be a CIDR, so pin the gateway address. ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["192.168.3.1:22"] },
+
+		// --- Member → the exit node (grant 2), pinned POSITIVELY. A public
+		// address in the documentation range is only reachable through an
+		// exit node; a `deny` here would be false by construction. ---
+		{ "src": "ceduardorodrig@gmail.com", "accept": ["198.51.100.8:22"] },
+
+		// --- Member → DNS (grant 8), by host alias. Without this nothing
+		// resolves. UDP is the common path, TCP the truncation fallback. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["kavure:53", "ybytu:53"] },
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["kavure:53", "ybytu:53"] },
+
+		// --- A TAGGED node → DNS (grant 8 `autogroup:tagged`). THIS IS THE
+		// BLOCK THAT LOCKS `autogroup:tagged`: without it, deleting that
+		// selector from grant (8) silenced DNS for all seven tagged nodes and
+		// every v4 test stayed green (measured by the review). ---
+		{ "src": "tag:server", "proto": "udp", "accept": ["kavure:53", "ybytu:53"] },
+		{ "src": "tag:server", "proto": "tcp", "accept": ["kavure:53", "ybytu:53"] },
+
+		// --- Member → Syncthing transport (grant 9). ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22000"] },
+		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["tag:server:22000"] },
+
+		// --- Member ↔ KDE Connect (grant 12), both protocols. ---
+		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:1716"] },
+		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["tag:server:1716"] },
+
+		// --- THE DESK (grant 1 `src: psicopompo` + grant 1d). These three
+		// are the paths v4 bought with a tag; here they are bought with the
+		// host alias, and they fail if the alias leaves grant (1). ---
+		{ "src": "psicopompo", "proto": "tcp", "accept": ["kavure:3003", "kuaray:81", "kuaray:8085"] },
+		{ "src": "psicopompo", "proto": "tcp", "accept": ["kavure:8443"] },
+
+		// --- The server plane (every consumer class the guard must cover). ---
+		// The scraper (tag:monitoring) must reach every exporter (tag:server):
+		{ "src": "tag:monitoring", "accept": ["tag:server:9100", "tag:server:9095", "tag:server:5678"] },
+		// promtail (tag:server) must reach Loki (tag:monitoring) — the reverse:
+		{ "src": "tag:server", "accept": ["tag:monitoring:3100"] },
+		// The server-to-server control plane (grant 5): NFS-less core ports.
+		{ "src": "tag:server", "proto": "tcp", "accept": ["tag:server:22", "tag:server:2377", "tag:server:7946", "tag:server:22000"] },
+		{ "src": "tag:server", "proto": "udp", "accept": ["tag:server:7946", "tag:server:4789", "tag:server:22000"] },
+		// NFS and the registry, pinned to the one destination (grants 5b, 5c):
+		{ "src": "tag:server", "accept": ["psicopompo:2049", "psicopompo:5000"] },
+		// docker-socket-proxy: reachable only from the Homepage host.
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["tag:server:2375"] },
+		// The WoL dispatcher & server admin (tag:server) reach kururu:
+		{ "src": "tag:server", "accept": ["kururu:9096", "kururu:22"] },
+		// The scraper reaches kururu's node_exporter (HB-018):
+		{ "src": "tag:monitoring", "accept": ["kururu:9100"] },
+		// The Homepage (ybytu, tag:server) reaches the Funnel node (tag:edge):
+		{ "src": "tag:server", "accept": ["tag:edge:443"] },
+		// The tagged source reaches the relay hosts' underlay port (5e):
+		{ "src": "tag:server", "accept": ["kavure:40000", "ybytu:40000"] },
+		// Service-to-service, config-proven (5f):
+		{ "src": "tag:server", "accept": ["psicopompo:9090", "psicopompo:11434", "kavure:5053", "ybytu:8083", "ybytu:8443"] },
+
+		// --- THE TWO PROBERS (grant 5d). Homepage runs on kavure
+		// (tag:monitoring); Uptime Kuma on ybytu (host alias). Both must read
+		// the catalogue on the server side. ---
+		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["kuaray:81", "kavure:3002", "kuaray:9091", "kuaray:8085"] },
+		{ "src": "ybytu", "proto": "tcp", "accept": ["kuaray:81", "psicopompo:5000", "kuaray:8446"] },
+
+		// --- DENY pins: infrastructure ports a member must NOT reach. ---
+		{ "src": "ceduardorodrig@gmail.com", "deny": ["tag:server:2375", "tag:server:2049", "tag:registry:5000"] },
+		// ...and a PURE server (kuaray, no tag:monitoring) must not reach the
+		// Docker socket proxy on kavure. `src: tag:server` would be FALSE here:
+		// kavure carries tag:monitoring too, so grant 5a can match it.
+		{ "src": "kuaray", "deny": ["kavure:2375"] },
+
+		// ==================================================================
+		// NOT PINNABLE — documented so the next agent does not "fix" it.
+		//
+		// • SHARED users (the game players): `autogroup:shared` is rejected
+		//   as a test `src` ("unknown user or host"), and naming the shared
+		//   user's e-mail is accepted by the parser but the test engine does
+		//   NOT model shared access (tailscale#9259, verified 2026-10-13).
+		//   Grant (1b) is therefore guarded LIVE (a shared player connects).
+		// • The PEER RELAY capability (`tailscale.com/cap/relay`): app-level
+		//   (no `ip`), invisible to network-layer `tests`; covered by the
+		//   underlay pin above plus a live `tailscale status` check.
+		// • The Funnel attribute (`nodeAttrs.target = tag:edge`): app-level.
+		// • "NO PORT BEYOND THIS SET": not expressible — see the header of
+		//   this block and `contrib/check-ports.sh`.
+		// ==================================================================
+	],
+
+	// ========================================================================
+	// SSH Tests — run on every policy change. If an assertion fails, Tailscale
+	// REJECTS the file (applies nothing) — this is what makes the PR flow safe.
+	// Available on all plans.
+	// These tests pin the 2026-09-29 fix: non-root is accepted without a check,
+	// root requires one.
+	// ========================================================================
+	"sshTests": [
+		{
+			"src":    "ceduardorodrig@gmail.com",
+			"dst":    ["ceduardorodrig@gmail.com"],
+			"accept": ["edu", "root"],
+		},
+	],
+}

@@ -1,6 +1,6 @@
 ---
 tags: [homelab, meta, network, tailscale, docker]
-pending: [HB-052]
+pending: []
 ---
 
 # Security Baseline — Mnemocine Homelab
@@ -41,20 +41,22 @@ via the official `tailscale/gitops-acl-action` (`action: test` on PRs, `action: 
 "Prevent edits in the admin console" is enabled, so Git is the single source of truth. See
 [`../network/tailscale.md`](../network/tailscale.md).
 
-**Current state (2026-10-13) — allow-all still present, tags now applied:**
+**Current state (corrected 2026-12-04) — allow-all removed 2026-10-13; tags applied:**
 
-- The effective packet filter **still includes** the allow-all rule (`grants {src:*, dst:*, ip:*}`
+- **Phase 3 was applied on 2026-10-13 (HB-049).** The allow-all grant (`grants {src:*, dst:*, ip:*}`
   — all tailnet sources **plus `192.168.3.0/24`** → all destinations, ports `0–65535`, protocols
-  TCP/UDP/ICMP/ICMPv6). Phase 1 added the tag-based grants **on top of** it and Phase 2 applied the
-  tags, so the policy now *declares* least privilege while the *effective* filter remains
-  allow-all — **until Phase 3 deletes the rule** (the single remaining step).
+  TCP/UDP/ICMP/ICMPv6) is **gone** from the deployed policy; every load-bearing path is an explicit,
+  purpose-scoped grant. Verified 2026-12-04 against the control plane (`GET /api/v2/tailnet/-/acl`:
+  the policy header records the deletion) and on psicopompo
+  (`tailscale debug netmap | jq '.PacketFilter | length'` → 9 rules). The paragraphs below describe
+  the pre-tighten state and are kept as history.
 - **The devices now carry purpose tags** (`tag:server`, `tag:edge`, `tag:subnet-router`,
   `tag:exit-node`, `tag:monitoring`, `tag:registry`); the applied map and the rules for future
   devices are in [`tailnet-tagging.md`](tailnet-tagging.md). **User devices stay untagged** — but
   note that under allow-all the family's **non-admin** devices were full tailnet members.
-- `tagOwners` and the **accept** `tests` are now **live**; the **`deny` pins** are deliberately
-  deferred to Phase 3 (a `deny` assertion is false by construction while an allow-all grant is
-  present).
+- `tagOwners` and the **accept** `tests` are **live**; the **`deny` pins** went live with Phase 3
+  on 2026-10-13 (they were false by construction while the allow-all grant existed). Verified
+  2026-12-04 in the deployed policy (`tests` carries e.g. `deny: ["tag:server:2375"]`).
 - The `ssh` section is now **four rules**: `autogroup:self` (untagged devices) accepts
   `root`+nonroot; tagged servers get `check` for `root` and `accept` for nonroot from an admin;
   and `tag:server → tag:server` — added after a live outage, because **a tagged node connects out

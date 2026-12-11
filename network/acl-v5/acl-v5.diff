@@ -1,0 +1,469 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -47,23 +47,64 @@
+ 		"tag:registry":      ["autogroup:admin"],
+ 	},
+ 
++	// v5 — SINGLETON HOSTS (2026-12-05).
++	// Every destination that is ONE machine is declared here once and referred
++	// to by alias in BOTH grants and tests, so a rebuild that changes a tailnet
++	// IP is a one-line edit here instead of a hunt through 20 literals.
++	// Section syntax: https://tailscale.com/kb/1337/policy-syntax — `hosts`,
++	// "define a human-friendly name for an IP address or CIDR range"; the alias
++	// is valid in `grants[].src/dst` and in `tests[].accept/deny`
++	// ("Host — Includes the Tailscale IP address in the `hosts` section").
++	// ⚠️ The alias does NOT follow the device: the value is a literal IP. After
++	// a rebuild, update the value here; `tailscale status --json` is the source.
++	"hosts": {
++		"psicopompo": "100.82.51.112",   // desk, NFS exporter, registry
++		"kavure":     "100.124.146.77",  // Swarm leader, Homepage, Prometheus, DNS
++		"kuaray":     "100.94.209.99",   // apps, WordPress, NPM
++		"ybytu":      "100.115.253.109", // AdGuard DNS, Uptime Kuma, exit node
++		"kururu":     "100.127.188.45",  // untagged WoL relay + node_exporter
++	},
++
+ 	// Define grants that govern access for users, groups, autogroups, tags,
+ 	// Tailscale IP addresses, and subnet ranges. Deny-by-default: a path works
+ 	// only if a grant below covers it.
+ 	"grants": [
+ 		// ---------------------------------------------------------------------
+ 		// (1) Members reach the Homepage catalogue, NOT the infrastructure ports.
++		//     THE DESK IS IN `src` BY HOST ALIAS, NOT BY TAG (v5). psicopompo
++		//     carries `tag:server` and a tagged device connects AS ITS TAG, so
++		//     closing grant (5) would cut the owner's own desk off the catalogue
++		//     (Homepage, NPM, Grafana, WordPress, n8n). `tag:workstation` — the
++		//     v4 answer — is gone: the vendor says not to tag end-user devices
++		//     ("Don't use tags to authenticate user-owned devices",
++		//     https://tailscale.com/kb/1068/tags), a tag REPLACES the device's
++		//     tag set through the API, and psicopompo already has a purpose.
++		//     COST, in one line: the desk gets exactly the member catalogue and
++		//     nothing more, but because it still carries `tag:server` it is the
++		//     union of both classes — the most privileged device in the tailnet.
+ 		//     NOTE: in a GRANT, each `ip` entry holds exactly ONE port or range —
+ 		//     a comma list (e.g. "tcp:80,443") is rejected with "only one port
+ 		//     range allowed". Ports are therefore one array entry each.
+ 		// ---------------------------------------------------------------------
+ 		{
+-			"src": ["autogroup:member"],
++			"src": ["autogroup:member", "psicopompo"],
+ 			"dst": ["tag:server"],
+ 			"ip": [
+ 				"tcp:80", "tcp:443", "tcp:3000", "tcp:3001", "tcp:3002",
++				// `tcp:3003` — HOMEPAGE, the dashboard every member clicks. It
++				// was never in this list (acl-consolidated N2: the catalogue had
++				// :3001 zomboid-panel and not :3003), so the tile has been down
++				// for every member since phase 3. Measured: `docker ps` on kavure
++				// → `homepage … 100.124.146.77:3003->3000/tcp`.
++				"tcp:3003",
+ 				"tcp:4533", "tcp:5053", "tcp:5678", "tcp:8000", "tcp:8080", "tcp:8082",
+-				"tcp:8083", "tcp:8123", "tcp:8188", "tcp:8384", "tcp:8444", "tcp:8686",
++				"tcp:8083",				"tcp:8123", "tcp:8188", "tcp:8384", "tcp:8444",
++				// `tcp:8446` — Frappe for Miracena, served by `tailscale serve`
++				// on kuaray. Measured: `ss -lntp` → `100.94.209.99%tailscale0:8446
++				// tailscaled`. It was in grant (1) of v3/v4 (twice, in v3), and it
++				// is the client's ERP — not a widening invented here.
++				"tcp:8446",
++				"tcp:8686",
+ 				// `tcp:8766` was REMOVED 2026-10-13 (audit reconciliation): the
+ 				// `sae-core_asciline` service it would have granted does not
+ 				// exist — no container, image or published port on any node
+@@ -125,6 +166,19 @@
+ 			"dst": ["tag:edge"],
+ 			"ip": ["tcp:443", "tcp:8443", "tcp:10000"],
+ 		},
++		// (1d) THE DESK REACHES THE STENIO LEDGER (v5). psicopompo's hub client
++		//      is configured against `https://kavure.chimaera-heptatonic.ts.net:8443`
++		//      (`~/.config/stenio/hub-remote.toml:1`), and 8443 on kavure is
++		//      `tailscale serve` in front of 127.0.0.1:8797. Grant (1c) covers
++		//      8443 only for `autogroup:member`, and the desk is not a member.
++		//      v4 pinned the literal 100.124.146.77 here and in its test — a
++		//      rebuild of kavure killed the path with every test green. v5 names
++		//      the host once, in `hosts`, and both sides follow it.
++		{
++			"src": ["psicopompo"],
++			"dst": ["kavure"],
++			"ip": ["tcp:8443"],
++		},
+ 		// (2) Exit nodes: members only — NEVER autogroup:shared.
+ 		{ "src": ["autogroup:member"], "dst": ["autogroup:internet"], "ip": ["*"] },
+ 		// (3) The subnet router is a path AROUND port rules if left uncovered.
+@@ -153,23 +207,38 @@
+ 			"dst": ["tag:monitoring"],
+ 			"ip": ["tcp:3100"],
+ 		},
+-		// (5) SERVER ↔ SERVER (except tcp:2375, see 5a): the infrastructure talks to itself over the tailnet.
+-		//     Without this, removing the allow-all rule drops ~90% of the
+-		//     host-to-host dependencies at once — all of them verified:
+-		//       • NFS  :2049  (psicopompo → kuaray/kavure)
+-		//       • Swarm raft :2377 / gossip :7946 / VXLAN :4789
+-		//       • Loki :3100, the registry :5000, hl-infer :9095, steniorec :9090
+-		//       • Netdata-style scrapes, Syncthing :22000 (psicopompo ↔ kuaray),
+-		//         AdGuard → unbound :5053
+-		//     The broad ranges are deliberate: these are control planes on a
+-		//     trusted, WireGuard-encrypted mesh. Only `tcp:2375` is carved out
+-		//     (docker-socket-proxy has no auth and container inspect returns
+-		//     environment values). The entries keep what `"*"` distributed:
+-		//     TCP, UDP, ICMP (1) and ICMPv6 (58).
++		// (5) SERVER ↔ SERVER — a CLOSED port list (v5, 2026-12-05).
++		//     WHAT THIS REPLACES: `tcp:1-2374`, `tcp:2376-65535`, `udp:*`,
++		//     `icmp:*`, `58:*` — i.e. every port of every server, from any
++		//     server, for any host that ever received the tag.
++		//     The list below is not the old range in pieces: each entry is a
++		//     path that exists. Its guard is NOT a `tests` deny: the vendor's
++		//     test destinations are single numeric ports ("port is a single
++		//     numeric port", no ranges, no `*` — policy-syntax, `tests`), so
++		//     "no port beyond this set" is not expressible there. The guard is
++		//     `acl-ports.expected.hujson` + `contrib/check-ports.sh`, diffed in
++		//     the GitOps workflow on every PR and before every apply: an ADDED
++		//     port fails the check. That file and this array must move together.
++		//       tcp:22         admin/rsync/config-backup (psico → kuaray)
++		//       tcp:2377       Swarm raft — kavure is the only listener
++		//       tcp/udp:7946   Swarm gossip (dockerd binds 0.0.0.0; ports.md:77)
++		//       udp:4789       Swarm VXLAN overlay (ports.md:78)
++		//       tcp/udp:22000  Syncthing between hosts (psico, kuaray, ybytu)
++		//       icmp/58        ping and path-MTU probing; carries no data path
++		//     Everything else the old range carried is dead (111, 20048, 2374,
++		//     2376), pinned to one destination (2049 → 5b, 5000 → 5c), a prober
++		//     path (5d), the relay underlay (5e) or a config-only path (5f).
++		//     WHY 2377/7946/4789 STAY `tag:server`: a node joining Swarm later
++		//     must not fail silently, gossip is bidirectional, and the gain of
++		//     pinning three IPs is smaller than the failure it invites.
+ 		{
+ 			"src": ["tag:server"],
+ 			"dst": ["tag:server"],
+-			"ip": ["tcp:1-2374", "tcp:2376-65535", "udp:*", "icmp:*", "58:*"],
++			"ip": [
++				"tcp:22", "tcp:2377", "tcp:7946", "udp:7946", "udp:4789",
++				"tcp:22000", "udp:22000",
++				"icmp:*", "58:*",
++			],
+ 		},
+ 		// (5a) Only the Homepage host (kavure, tag:monitoring) reads the Docker
+ 		//      socket proxies.
+@@ -178,6 +247,92 @@
+ 			"dst": ["tag:server"],
+ 			"ip": ["tcp:2375"],
+ 		},
++		// (5b) NFS — ONE destination, ONE port. psicopompo is the only exporter.
++		//      All four clients mount `vers=4.2,proto=tcp,sec=sys` (`findmnt -t
++		//      nfs4` on kavure, kuaray, ybyra, ybytu), so the v3 helper ports are
++		//      dead ends: rpcbind is loopback-only on the two client hosts that
++		//      still run it and nothing connects to `20048`. Pinning the
++		//      destination removes the lateral path where a newly tagged server
++		//      mounts every export of every peer.
++		//      ⚠️ This fixes WHO reaches 2049, not WHAT they may write: `sec=sys`
++		//      has no per-user authentication and `/etc/exports` still has 21 `rw`
++		//      client entries. The export layout is the fix (acl-hardening 3.2).
++		{
++			"src": ["tag:server"],
++			"dst": ["psicopompo"],
++			"ip": ["tcp:2049"],
++		},
++		// (5c) Image registry — pinned to the host that serves it.
++		//      `docker pull 100.82.51.112:5000/...` is how Swarm nodes fetch
++		//      images (ports.md:80, "Single source for Swarm images"). No running
++		//      container references it today: a deploy-time path, not a
++		//      steady-state one — kept, but only to psico.
++		//      THE PROBERS ARE IN `src` because Homepage (kavure) reads
++		//      `/v2/_catalog` from the server side and Kuma (ybytu) monitors that
++		//      endpoint (monitor #151). Without it, 5000 would have to stay in
++		//      (5d) as `dst: tag:server`, which opens 5000 on kuaray and ybyra
++		//      too. The prober selector is `tag:monitoring` + the `ybytu` alias:
++		//      NO NEW TAG (v4's `tag:prober` is gone). Cost: any future node that
++		//      carries `tag:monitoring` joins the prober set.
++		{
++			"src": ["tag:server", "tag:monitoring", "ybytu"],
++			"dst": ["psicopompo"],
++			"ip": ["tcp:5000"],
++		},
++		// (5d) THE PROBERS — the two sources that read the catalogue ON THE
++		//      SERVER SIDE, and the only ones allowed to touch these ports.
++		//        • kavure (tag:monitoring) runs Homepage at :3003 and probes the
++		//          `href`/`siteMonitor` targets of services.yaml (54 URLs).
++		//        • ybytu (alias, 100.115.253.109) runs Uptime Kuma and probes 50
++		//          monitors, 48 of them active (kuma.db, `monitor` table).
++		//      `"src": ["tag:monitoring", "ybytu"]` names exactly those two:
++		//      it needs no new tag, and it survives a rebuild the same way a tag
++		//      does because the alias lives in `hosts`. The list is the union of
++		//      both configs, minus what has no listener: `8082` is gone, and
++		//      `tcp:16261` (a UDP game port) has no TCP listener.
++		{
++			"src": ["tag:monitoring", "ybytu"],
++			"dst": ["tag:server"],
++			"ip": [
++				"tcp:80", "tcp:81", "tcp:3000", "tcp:3001", "tcp:3002",
++				"tcp:3030", "tcp:3100", "tcp:4533", "tcp:47992",
++				"tcp:5030", "tcp:5678", "tcp:8000", "tcp:8080", "tcp:8083",
++				"tcp:8085", "tcp:8123", "tcp:8188", "tcp:8191", "tcp:8265",
++				"tcp:8384", "tcp:8444", "tcp:8446", "tcp:8686", "tcp:9090",
++				"tcp:9091", "tcp:9092", "tcp:9093", "tcp:9095", "tcp:9096",
++				"tcp:9097", "tcp:9098", "tcp:9099", "tcp:9696", "tcp:61208",
++			],
++		},
++		// (5e) PEER-RELAY underlay. ybytu and kavure are the two relays: the
++		//      capability grant at the end of this list covers the app layer,
++		//      this one the transport, and only towards those two nodes.
++		//      `udp:40000` is measured (`ss -lnup` on both); `tcp:40000` has no
++		//      listener today and is kept because the relay's transport is not
++		//      documented per protocol — removing it would be an unverified cut.
++		{
++			"src": ["tag:server"],
++			"dst": ["kavure", "ybytu"],
++			"ip": ["tcp:40000", "udp:40000"],
++		},
++		// (5f) SERVICE-TO-SERVICE — five paths a socket census cannot show
++		//      (short-lived HTTP, one every few minutes). Each is proven by
++		//      configuration, not by an established socket:
++		//      • psico:9090   the public portal's WebSocket backend; the edge
++		//        nginx on ybyra sets `$ws_backend "http://100.82.51.112:9090"`.
++		//      • psico:11434  Ollama; the autopilot on kavure calls
++		//        `http://psicopompo:11434` through the `ollama-tailnet` forwarder.
++		//      • kavure:5053  unbound as AdGuard's upstream `tcp://100.124.146.77:5053`
++		//        (dns.md:66, :214). Without it DNS dies for every device.
++		//      • ybytu:8083   ntfy, fed by the Alertmanager bridge and by
++		//        `notify-backup-failure@.service` on every host.
++		//      • ybytu:8443   Stenio owner alerts (`owner-signers.toml`
++		//        `[notify] url = "https://ybytu…:8443/alerts"`). It is
++		//        `tailscale serve`, NOT Funnel: ybytu carries no `tag:edge`.
++		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:9090"] },
++		{ "src": ["tag:server"], "dst": ["psicopompo"], "ip": ["tcp:11434"] },
++		{ "src": ["tag:server"], "dst": ["kavure"], "ip": ["tcp:5053"] },
++		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8083"] },
++		{ "src": ["tag:server"], "dst": ["ybytu"], "ip": ["tcp:8443"] },
+ 
+ 		// ---------------------------------------------------------------------
+ 		// PHASE 3 additions — each one is a path that the allow-all rule used to
+@@ -258,7 +413,7 @@
+ 		//     need no rule.
+ 		{
+ 			"src": ["autogroup:member", "autogroup:tagged"],
+-			"dst": ["100.124.146.77", "100.115.253.109"],
++			"dst": ["kavure", "ybytu"],
+ 			"ip": ["udp:53", "tcp:53"],
+ 		},
+ 		// (9) SYNCTHING transport (the vault ↔ phones). The catalogue grant (1)
+@@ -291,7 +446,7 @@
+ 		},
+ 		{
+ 			"src": ["tag:server"],
+-			"dst": ["100.127.188.45"],
++			"dst": ["kururu"],
+ 			"ip": ["tcp:22"],
+ 		},
+ 		// (10b) Prometheus on kavure (tag:monitoring) scrapes node_exporter on
+@@ -299,7 +454,7 @@
+ 		//       untagged, so the scraper needs this pinned path. Port 9100 only.
+ 		{
+ 			"src": ["tag:monitoring"],
+-			"dst": ["100.127.188.45"],
++			"dst": ["kururu"],
+ 			"ip": ["tcp:9100"],
+ 		},
+ 		// (11) Homepage → Funnel node. The Homepage dashboard (ybytu, tag:server)
+@@ -349,7 +504,7 @@
+ 		// `dst` already bounds the blast radius.)
+ 		{
+ 			"src": ["autogroup:member", "autogroup:tagged"],
+-			"dst": ["100.115.253.109", "100.124.146.77"],
++			"dst": ["ybytu", "kavure"],
+ 			"app": {
+ 				"tailscale.com/cap/relay": [],
+ 			},
+@@ -472,29 +627,26 @@
+ 	// ========================================================================
+ 	"tests": [
+ 		// ==================================================================
+-		// THE CI GUARD — why these tests exist (read before editing).
+-		//
+-		// The owner's fear, verbatim: "da medo de perder acesso a serviços e
+-		// ter que ficar pescando durante semanas o que quebrou acesso e o que
+-		// não." Phase 3 (HB-049) proved it: deleting the allow-all grant
+-		// silently cut nine catalogue tiles and the Valheim ports, and CI
+-		// stayed green — because `tests` pinned only a handful of paths.
++		// THE CI GUARD (v5). Every assertion below is a path that must keep
++		// working or must stay closed. A failure makes Tailscale REJECT the
++		// file, so the PR flow cannot merge a silent cut.
+ 		//
+-		// These tests pin the EXPECTED-reach set, so a future tighten FAILS
+-		// CI instead of silently cutting an access. The set is the Homepage
+-		// tiles (the machine-readable "what the owner clicks":
+-		// ybytu:/home/ubuntu/homelab/homepage/config/services.yaml), the
+-		// games, the public portals, the admin paths and the server plane.
+-		// The per-consumer matrix is mnemocine/guides/acl-lockout-audit.md §4.
+-		//
+-		// Rules that keep it honest and stable:
+-		//   • a test `src` cannot be an autogroup ("unknown user or host"),
+-		//     so the member paths use the concrete owner e-mail;
+-		//   • a test `dst` cannot be a CIDR, so the subnet router is pinned
+-		//     with a representative address inside the routed /24;
+-		//   • only STATIC ports and tags are pinned — nothing that changes on
+-		//     its own (no dynamic IPs, no transient state);
+-		//   • SHARED users cannot be pinned — see the note at the end.
++		// WHAT THESE TESTS CANNOT EXPRESS — read before adding a sentinel:
++		//   the vendor's test destination is `host:port` with "port a single
++		//   numeric port"; there are no ranges and no `*`
++		//   (https://tailscale.com/kb/1337/policy-syntax § Tests). So
++		//   "no port beyond this set" is NOT expressible here, and v5 does not
++		//   pretend otherwise: that guarantee belongs to
++		//   `acl-ports.expected.hujson` + `contrib/check-ports.sh`, which also
++		//   fails on an ADDED grant. Each guarantee and its owner:
++		//     • this file        — a named path still resolves (accept) and a
++		//                          named path is still dropped (deny);
++		//     • check-ports.sh   — the port SET of every grant is unchanged:
++		//                          added port, removed port, added grant;
++		//     • live checks      — the netmap each node actually got.
++		//   A test `src` cannot be an autogroup ("unknown user or host"), so
++		//   member paths use the concrete owner e-mail and the desk paths use
++		//   the `psicopompo` host alias.
+ 		// ==================================================================
+ 
+ 		// --- Member → the catalogue (grant 1), TCP: one accept per tile
+@@ -542,9 +694,7 @@
+ 			],
+ 		},
+ 
+-		// --- Member → the GAMES (grant 1), UDP. Valheim / Zomboid / the
+-		// voice chat were cut by phase 3 and restored by PR #11; Minecraft
+-		// rides both protocols. ---
++		// --- Member → the GAMES (grant 1), UDP. ---
+ 		{
+ 			"src": "ceduardorodrig@gmail.com",
+ 			"proto": "udp",
+@@ -557,9 +707,7 @@
+ 			],
+ 		},
+ 
+-		// --- Member → the PUBLIC portals and Funnels (grant 1c). MagicDNS
+-		// resolves the portal/service names to the edge node's TAILNET IP, so a
+-		// member browser reaches tag:edge:443, tag:edge:8443 and tag:edge:10000 over the tailnet. ---
++		// --- Member → the PUBLIC portals and Funnels (grant 1c). ---
+ 		{ "src": "ceduardorodrig@gmail.com", "accept": ["tag:edge:443", "tag:edge:8443", "tag:edge:10000"] },
+ 
+ 		// --- Member → SSH (grant 6 network path + the `ssh` section). Both
+@@ -567,58 +715,75 @@
+ 		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22"] },
+ 
+ 		// --- Member → the LAN behind the subnet router (grant 3). A test
+-		// `dst` cannot be a CIDR, so pin a representative address inside the
+-		// routed 192.168.3.0/24 (the gateway). ---
++		// `dst` cannot be a CIDR, so pin the gateway address. ---
+ 		{ "src": "ceduardorodrig@gmail.com", "accept": ["192.168.3.1:22"] },
+ 
+ 		// --- Member → the exit node (grant 2), pinned POSITIVELY. A public
+-		// address in the documentation range (198.51.100.0/24) is only
+-		// reachable through an exit node. A `deny` here would be false by
+-		// construction: members DO have autogroup:internet (PR #9 lesson). ---
++		// address in the documentation range is only reachable through an
++		// exit node; a `deny` here would be false by construction. ---
+ 		{ "src": "ceduardorodrig@gmail.com", "accept": ["198.51.100.8:22"] },
+ 
+-		// --- Member → DNS (grant 8): the two tailnet resolvers on :53
+-		// (Pi-hole on kavure, AdGuard on ybytu), UDP + TCP (TCP is the
+-		// truncation fallback). Without this nothing resolves. ---
+-		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["100.124.146.77:53", "100.115.253.109:53"] },
+-		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["100.124.146.77:53", "100.115.253.109:53"] },
++		// --- Member → DNS (grant 8), by host alias. Without this nothing
++		// resolves. UDP is the common path, TCP the truncation fallback. ---
++		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["kavure:53", "ybytu:53"] },
++		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["kavure:53", "ybytu:53"] },
++
++		// --- A TAGGED node → DNS (grant 8 `autogroup:tagged`). THIS IS THE
++		// BLOCK THAT LOCKS `autogroup:tagged`: without it, deleting that
++		// selector from grant (8) silenced DNS for all seven tagged nodes and
++		// every v4 test stayed green (measured by the review). ---
++		{ "src": "tag:server", "proto": "udp", "accept": ["kavure:53", "ybytu:53"] },
++		{ "src": "tag:server", "proto": "tcp", "accept": ["kavure:53", "ybytu:53"] },
+ 
+-		// --- Member → Syncthing transport (grant 9): the vault keeps
+-		// syncing to the phones over the tailnet when they are off the LAN. ---
++		// --- Member → Syncthing transport (grant 9). ---
+ 		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:22000"] },
+ 		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["tag:server:22000"] },
+ 
+-		// --- Member ↔ KDE Connect (grant 12). ---
++		// --- Member ↔ KDE Connect (grant 12), both protocols. ---
+ 		{ "src": "ceduardorodrig@gmail.com", "proto": "tcp", "accept": ["tag:server:1716"] },
++		{ "src": "ceduardorodrig@gmail.com", "proto": "udp", "accept": ["tag:server:1716"] },
++
++		// --- THE DESK (grant 1 `src: psicopompo` + grant 1d). These three
++		// are the paths v4 bought with a tag; here they are bought with the
++		// host alias, and they fail if the alias leaves grant (1). ---
++		{ "src": "psicopompo", "proto": "tcp", "accept": ["kavure:3003", "kuaray:81", "kuaray:8085"] },
++		{ "src": "psicopompo", "proto": "tcp", "accept": ["kavure:8443"] },
+ 
+ 		// --- The server plane (every consumer class the guard must cover). ---
+ 		// The scraper (tag:monitoring) must reach every exporter (tag:server):
+-		{ "src": "tag:monitoring", "accept": ["tag:server:9100"] },
++		{ "src": "tag:monitoring", "accept": ["tag:server:9100", "tag:server:9095", "tag:server:5678"] },
+ 		// promtail (tag:server) must reach Loki (tag:monitoring) — the reverse:
+ 		{ "src": "tag:server", "accept": ["tag:monitoring:3100"] },
+-		// The server-to-server control plane (NFS :2049, Swarm raft :2377):
+-		{ "src": "tag:server", "accept": ["tag:server:2049"] },
+-		{ "src": "tag:server", "accept": ["tag:server:2377"] },
+-		// docker-socket-proxy: closed between servers, open only to the Homepage host.
+-		{
+-			"src": "tag:server",
+-			"proto": "tcp",
+-			"accept": ["tag:server:22", "tag:server:2374", "tag:server:2376", "tag:server:5000", "tag:server:7946", "tag:server:9095"],
+-			"deny": ["tag:server:2375"],
+-		},
+-		{ "src": "tag:server", "proto": "udp", "accept": ["tag:server:4789", "tag:server:7946"] },
++		// The server-to-server control plane (grant 5): NFS-less core ports.
++		{ "src": "tag:server", "proto": "tcp", "accept": ["tag:server:22", "tag:server:2377", "tag:server:7946", "tag:server:22000"] },
++		{ "src": "tag:server", "proto": "udp", "accept": ["tag:server:7946", "tag:server:4789", "tag:server:22000"] },
++		// NFS and the registry, pinned to the one destination (grants 5b, 5c):
++		{ "src": "tag:server", "accept": ["psicopompo:2049", "psicopompo:5000"] },
++		// docker-socket-proxy: reachable only from the Homepage host.
+ 		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["tag:server:2375"] },
+-		// The WoL dispatcher & workstation (tag:server) reach the member WoL relay / SSH on kururu:
+-		{ "src": "tag:server", "accept": ["100.127.188.45:9096", "100.127.188.45:22"] },
++		// The WoL dispatcher & server admin (tag:server) reach kururu:
++		{ "src": "tag:server", "accept": ["kururu:9096", "kururu:22"] },
+ 		// The scraper reaches kururu's node_exporter (HB-018):
+-		{ "src": "tag:monitoring", "accept": ["100.127.188.45:9100"] },
++		{ "src": "tag:monitoring", "accept": ["kururu:9100"] },
+ 		// The Homepage (ybytu, tag:server) reaches the Funnel node (tag:edge):
+ 		{ "src": "tag:server", "accept": ["tag:edge:443"] },
+-		// The tagged source still reaches the relay hosts' underlay port:
+-		{ "src": "tag:server", "accept": ["100.115.253.109:40000", "100.124.146.77:40000"] },
++		// The tagged source reaches the relay hosts' underlay port (5e):
++		{ "src": "tag:server", "accept": ["kavure:40000", "ybytu:40000"] },
++		// Service-to-service, config-proven (5f):
++		{ "src": "tag:server", "accept": ["psicopompo:9090", "psicopompo:11434", "kavure:5053", "ybytu:8083", "ybytu:8443"] },
++
++		// --- THE TWO PROBERS (grant 5d). Homepage runs on kavure
++		// (tag:monitoring); Uptime Kuma on ybytu (host alias). Both must read
++		// the catalogue on the server side. ---
++		{ "src": "tag:monitoring", "proto": "tcp", "accept": ["kuaray:81", "kavure:3002", "kuaray:9091", "kuaray:8085"] },
++		{ "src": "ybytu", "proto": "tcp", "accept": ["kuaray:81", "psicopompo:5000", "kuaray:8446"] },
+ 
+ 		// --- DENY pins: infrastructure ports a member must NOT reach. ---
+ 		{ "src": "ceduardorodrig@gmail.com", "deny": ["tag:server:2375", "tag:server:2049", "tag:registry:5000"] },
++		// ...and a PURE server (kuaray, no tag:monitoring) must not reach the
++		// Docker socket proxy on kavure. `src: tag:server` would be FALSE here:
++		// kavure carries tag:monitoring too, so grant 5a can match it.
++		{ "src": "kuaray", "deny": ["kavure:2375"] },
+ 
+ 		// ==================================================================
+ 		// NOT PINNABLE — documented so the next agent does not "fix" it.
+@@ -626,15 +791,14 @@
+ 		// • SHARED users (the game players): `autogroup:shared` is rejected
+ 		//   as a test `src` ("unknown user or host"), and naming the shared
+ 		//   user's e-mail is accepted by the parser but the test engine does
+-		//   NOT model shared access — it asserts "want: Accept, got: Drop"
+-		//   for a path that works live (tailscale#9259, verified 2026-10-13).
+-		//   Grant (1b) is therefore guarded LIVE (a shared player connects),
+-		//   not by CI.
++		//   NOT model shared access (tailscale#9259, verified 2026-10-13).
++		//   Grant (1b) is therefore guarded LIVE (a shared player connects).
+ 		// • The PEER RELAY capability (`tailscale.com/cap/relay`): app-level
+ 		//   (no `ip`), invisible to network-layer `tests`; covered by the
+ 		//   underlay pin above plus a live `tailscale status` check.
+-		// • The Funnel attribute (`nodeAttrs.target = tag:edge`): app-level,
+-		//   verified live.
++		// • The Funnel attribute (`nodeAttrs.target = tag:edge`): app-level.
++		// • "NO PORT BEYOND THIS SET": not expressible — see the header of
++		//   this block and `contrib/check-ports.sh`.
+ 		// ==================================================================
+ 	],
+ 

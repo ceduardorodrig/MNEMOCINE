@@ -1,0 +1,128 @@
+[
+  {
+    "name": "A55 de Anna",
+    "ip": "100.76.81.36",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-03-23T20:10:52Z"
+  },
+  {
+    "name": "A73 de Izabele",
+    "ip": "100.79.220.54",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-05-30T17:37:34Z"
+  },
+  {
+    "name": "Anansi",
+    "ip": "100.71.232.79",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-01-22T21:37:06Z"
+  },
+  {
+    "name": "DESKTOP-3J1Q05G",
+    "ip": "100.72.116.114",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-05-18T20:53:43Z"
+  },
+  {
+    "name": "Kuaray",
+    "ip": "100.94.209.99",
+    "alias": "kuaray",
+    "tags": [
+      "tag:server"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "Pira-Nuya",
+    "ip": "100.89.208.75",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-01-21T20:30:11Z"
+  },
+  {
+    "name": "Psicopompo",
+    "ip": "100.82.51.112",
+    "alias": "psicopompo",
+    "tags": [
+      "tag:registry",
+      "tag:server"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "Tab S10 FE de Izabele",
+    "ip": "100.77.238.97",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2026-11-20T18:42:16Z"
+  },
+  {
+    "name": "kavure",
+    "ip": "100.124.146.77",
+    "alias": "kavure",
+    "tags": [
+      "tag:edge",
+      "tag:exit-node",
+      "tag:monitoring",
+      "tag:server",
+      "tag:subnet-router"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "kururu",
+    "ip": "100.127.188.45",
+    "alias": "kururu",
+    "tags": [],
+    "keyExpiry": null
+  },
+  {
+    "name": "miracena",
+    "ip": "100.106.106.95",
+    "alias": null,
+    "tags": [
+      "tag:edge"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "morfosear",
+    "ip": "100.71.31.1",
+    "alias": null,
+    "tags": [],
+    "keyExpiry": "2027-03-23T20:00:03Z"
+  },
+  {
+    "name": "sumaenima",
+    "ip": "100.75.200.18",
+    "alias": null,
+    "tags": [
+      "tag:edge"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "ybyra",
+    "ip": "100.66.224.34",
+    "alias": null,
+    "tags": [
+      "tag:edge",
+      "tag:server"
+    ],
+    "keyExpiry": null
+  },
+  {
+    "name": "ybytu-vnic",
+    "ip": "100.115.253.109",
+    "alias": "ybytu",
+    "tags": [
+      "tag:exit-node",
+      "tag:server"
+    ],
+    "keyExpiry": null
+  }
+]

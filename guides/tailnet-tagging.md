@@ -35,7 +35,7 @@ trigger for the tag.** Conversely, never tag a device that only provides a user-
 
 ## 2. The applied map (verified live, 2026-10-13)
 
-`tailscale status --json | jq '.Self.Tags, .Peer[] | {HostName, Tags}'` on `psicopompo`:
+`tailscale status --json | jq '.Self.Tags, (.Peer[] | {HostName, Tags})'` on `psicopompo` (the parentheses are required: without them jq pipes both the tag array and each peer into the object constructor and fails with `Cannot index array with string "HostName"` — corrected 2026-12-04):
 
 | Device | Applied tags | Why |
 |---|---|---|

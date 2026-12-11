@@ -24,13 +24,27 @@ Configured via `nfs-utils` on psicopompo in `/etc/exports`:
 /mnt/BACKUP/repos/git	100.94.209.99(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000) 100.124.146.77(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000) 100.115.253.109(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000) 100.66.224.34(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000)
 /mnt/SSD_SATA/scryfall-mirror	100.124.146.77(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000)
 /mnt/BACKUP/monitoring-server-kavure	100.124.146.77(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000)
+/mnt/BACKUP/n8n-server-kavure	100.124.146.77(rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000)
 ```
+
+> **Verified 2026-12-04** against `sudo exportfs -s` on psicopompo: **12 exported paths, 21 client entries**, every path above present on disk under `/mnt/BACKUP` or `/mnt/SSD_SATA`. `n8n-server-kavure` was exported but missing from this block (its client mount was documented below) — added.
 
 - **`async` (applied 2026-08-07):** Server acknowledges write operations immediately without waiting for disk synchronization — significantly accelerating remote backups and large imports. Converted from `sync` and reloaded via `exportfs -ra`. Minimal risk: datasets are duplicated in Syncthing (folder `backup`) alongside off-box snapshots.
 - **`all_squash,anonuid=1000,anongid=1000`:** All remote client connections (including container root processes) write files under user `edu` (UID 1000, owner of the library). Client root cannot escalate privileges on the server.
 - **Access restricted strictly to Tailnet IPs:** kuaray (`100.94.209.99`), kavure (`100.124.146.77`), ybytu (`100.115.253.109`), ybyra (`100.66.224.34`), and local wired LAN (`192.168.3.200`). To authorize a node, append its IP address and reload (`sudo exportfs -arv`).
 - **Firewall Filtering (UFW):** Ports `2049/tcp` (NFSv4) and `111/tcp` (rpcbind) are opened only for explicitly whitelisted IP addresses.
 - **Service Hardening (2026-09-20):** Drop-in `/etc/systemd/system/nfs-server.service.d/tailscale.conf` enforces `After=tailscaled.service network-online.target`, `Wants=tailscaled.service network-online.target`, `Restart=on-failure`, and `RestartSec=5s` to eliminate socket bind race conditions (`errno 99`) upon system reboot.
+
+### Write scope per host — measured 2026-12-04 (design, not applied)
+
+All 21 client entries carry the same options (`rw,async,no_subtree_check,all_squash,anonuid=1000,anongid=1000`), so any of the four clients can write anywhere under `configs-homelab` and `repos/git` — into the very material a restore reads. The structural fix is one export per host, `rw` to the owner only. Three facts proven on throwaway exports under `/tmp` (nothing written to `/etc/exports`; `exportfs -o` / `exportfs -u` only):
+
+1. **A nested export that is not a mount point is shadowed by the export covering its parent.** With `/tmp/exptest` exported `ro` to kuaray and `/tmp/exptest/x` exported `rw` to the same client, kuaray mounted the child, `findmnt` printed `rw`, and every write returned `Read-only file system`. Per-host `rw` sitting inside an exported parent therefore does not work.
+2. **A child that is a bind mount is a real cross point.** `mount --bind` on the server made the owner's write succeed through the junction while the outsider got `Read-only file system` — the only shape that yields "rw for the owner, ro for the rest" in one tree.
+3. **With no covering export at all, the outsider's mount answers `No such file or directory`** — the path does not exist in its pseudo-filesystem. Stricter and disclosure-free; the default for `configs-homelab`.
+
+Loop check: `config-backup` copies with `rsync -a --delete --delete-excluded --no-o --no-g -x` (`/usr/local/bin/config-backup:116`), so it never descends into a mount inside a `SRC_DIRS` entry. Measured: kuaray's `/srv/data/miracena/offbox` (an NFS mount of `/mnt/BACKUP/miracena-server-kavure`, 3,726 entries / 131 MB) exists in the mirror as an **empty directory with 0 files** — residue of a run before `-x`; the contents are not copied, and the earlier claim that this path is inside the mirror stands corrected. There is no loop: the write target `configs-homelab/<host>` is not inside any `SRC_DIRS` entry on any host. The client mount point must remain `/srv/backup-configs/<host>` (which is already `DEST="$MOUNT/$HOST"`); mounting the per-host export at `/srv/backup-configs` with `HOST` unchanged would nest `<host>/<host>`.
+
 
 ## Client Mount Configuration (kuaray)
 
@@ -49,6 +63,8 @@ Installed package `nfs-common`; persistent mount configuration in `/etc/fstab`:
 
 > **Storage Decoupling (2026-08-28):**  
 > Kuaray's music mount was relocated from `/mnt/storage/data/media/music` → `/mnt/nas/media/music` — **outside of the local physical HDD mountpoint** (`/mnt/storage`). Previously, a temporary HDD mount failure at boot concealed the NFS mountpoint and broke Lidarr's music library despite healthy NAS storage. Media access is now completely decoupled from local disk status.
+
+> **Verified 2026-12-04** (`/etc/fstab` + `findmnt -t nfs,nfs4` on kuaray): the four mounts above match the live mount table, all `vers=4.2` and all `soft` — **no `hard` NFS mount exists on psicopompo, kuaray, kavure or ybyra** (ybytu was not reachable for this check). Three of them still carry `x-systemd.idle-timeout=60s` (music, configs-homelab, repos/git), which the rule above discourages for continuous 24/7 Docker bind mounts; the Lidarr music mount is one of those.
 
 ## Client Mount Configuration (kavure)
 
@@ -74,6 +90,14 @@ Persistent `/etc/fstab` on kavure:
 
 - Utilized by `zomboid-backup` and `zomboid-update` — direct local mirror to NFS target without requiring SSH.
 - `zomboid-backup` triggers `rsync -a --delete` from `/srv/data/zomboid/data/backups/` → `offbox/daily/`; `zomboid-update` archives snapshots into `offbox/archive/pre-update-<date>/`.
+
+## What the config mirror copies out of the NFS tree (2026-12-04)
+
+`/etc/config-backup.conf` now lists **`/srv/data` in `SRC_DIRS`** on both client nodes — kuaray `("/home/kuaray/docker" "/home/kuaray/homelab" "/srv/data")`, kavure `("/srv/data" "/home/kavure/homelab/sumaenima-socialmedia-autopilot" "/home/kavure/autopilot/tenants/sumaenima")` — and the 05:00 run copies that tree to `/mnt/BACKUP/configs-homelab/{host}/data`.
+
+- This puts NFS-backed paths inside the mirror: kuaray's `/srv/data/miracena/offbox` is mount #4 above, and the only `EXCLUDES` on kuaray are `miracena/_quarantine` and `miracena/offbox/daily`. Copying a tree that is itself an NFS mount of `/mnt/BACKUP/miracena-server-kavure` does not create a second copy of that data — it stays on psicopompo.
+- Evidence: `/mnt/BACKUP/configs-homelab/kuaray/data/miracena/docker-compose.yml` exists (written 2026-12-04 18:50) and `configs-homelab/kavure/data` mirrors kavure's `/srv/data`.
+- HB-153 tracks the remaining gap (a restore from the mirror must recreate the 16 Miracena containers) in [`backups/config-backup.md`](../backups/config-backup.md).
 
 ## Client Mount Configuration (ybytu — Oracle Cloud)
 

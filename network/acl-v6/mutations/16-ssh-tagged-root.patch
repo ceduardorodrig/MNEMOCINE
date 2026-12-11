@@ -1,0 +1,10 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -577,6 +577,7 @@
+ 	//     Premium/Enterprise plans, and the 12h default already applies.
+ 	//   - Tailscale SSH only uses accounts that ALREADY EXIST on the target host.
+ 	"ssh": [
++		{ "action": "accept", "src": ["autogroup:tagged"], "dst": ["autogroup:tagged"], "users": ["root"] },
+ 		// 1) A user's own untagged devices (non-root and root): accepted directly.
+ 		{
+ 			"action": "accept",

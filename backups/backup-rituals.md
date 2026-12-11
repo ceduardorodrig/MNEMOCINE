@@ -9,7 +9,7 @@ tags: [homelab, backup, ritual, checklist]
 
 ## Standard Backup Window (05:00–06:00 BRT / 08:00 UTC on Cloud VPS)
 
-Documented in `config-backup.md`. To modify schedule times: Edit `/etc/systemd/system/hl-*.timer` on target host and update this document. Cloud VPS nodes (ybytu/ybyra) execute at **08:00 UTC** (= 05:00 BRT) — always synchronize operational windows relative to BRT.
+Documented in `config-backup.md`. To modify schedule times: Edit `/etc/systemd/system/hl-*.timer` on target host and update this document. Cloud VPS nodes: **ybytu** at **08:00 UTC** (= 05:00 BRT); **ybyra** at `OnCalendar=*-*-* 05:00:00` in its own UTC clock = **02:00 BRT** (measured 2026-12-04), outside this window — always synchronize operational windows relative to BRT.
 
 ## Daily Rituals (Automated)
 
@@ -18,7 +18,7 @@ Documented in `config-backup.md`. To modify schedule times: Edit `/etc/systemd/s
 - [x] 05:15 `zomboid-backup` (savegame snapshots → NFS)
 - [x] 05:20 `agentic-ai-backup` → `/mnt/BACKUP/agentic-ai-server-psicopompo`
 - [x] 05:40 `restic-configs-backup` (configs + agentic-ai; retention: 14d/8w/6m)
-- [x] 05:55 `etckeeper-push` + `configs-git-push` (GitHub private mirror `MNEMOCINE-CONFIGS`) — size guard (>95 MB aborts with ntfy `high`) + health stamp (19/10/2026)
+- [x] 05:55 `etckeeper-push` + `configs-git-push` (GitHub private mirror `MNEMOCINE-CONFIGS`) — size guard (>95 MB aborts with ntfy `high`) + health stamp (19/10/2026). ⚠️ The etckeeper push has not reached the NAS since 2026-08-10: the unit exits 0 and logs `push ok` while the bare repositories stay frozen (measured 2026-12-04, see `strategy.md` §Freshness correction).
 
 **Verification Signals:** Mobile ntfy notifications; mtime freshness on `/srv/health/*` files; **monitored automatically since 28/08** — Grafana (`BackupNotRun` alert) queries health files via node_exporter textfile collector (`homelab_backup_last_ok_seconds`). Rule (read live from Prometheus, 19/10/2026): `(time() - homelab_backup_last_ok_seconds) > 26 * 3600` — it has **no job filter**, so every new stamp is covered the moment it exists (that is how `job="configs-git-push"` joined on 19/10). See [`services/monitoring.md`](../services/monitoring.md).  
 **Canonical Source of Schedules:** [`automations/schedules.json`](../automations/schedules.json) + [overview tables](../automations/README.md) — maintain strictly in sync.
@@ -37,7 +37,7 @@ Documented in `config-backup.md`. To modify schedule times: Edit `/etc/systemd/s
 1. **Physical Restoration Drill** (dry-run verifications do not suffice):
    - Direct Mirror: Extract 1 configuration directory from `/mnt/BACKUP/configs-homelab/{host}/` to `/tmp` and inspect file integrity.
    - Restic: `restic -r /mnt/BACKUP/repos/restic/configs --insecure-no-password restore latest --target /tmp/restic-test` and verify extracted contents.
-   - Etckeeper: Clone bare repository `/srv/backup-gitrepos/etckeeper-{host}.git` and verify `/etc/fstab`.
+   - Etckeeper: Clone bare repository `/srv/backup-gitrepos/etckeeper-{host}.git` and verify `/etc/fstab`. ⚠️ This drill currently verifies an August state: the bare repositories are frozen at 2026-08-09/10 (measured 2026-12-04) — check the local `git -C /etc log` instead until `etckeeper-push` is fixed.
 2. **Service Spin-Up Drill:** Pick 1 containerized service (e.g. launch a compose stack from restored configuration) and document findings.
 3. **Snapper Snapshots:** Inspect `sudo snapper -c nvme list` (confirm weekly snapshots exist); check disk headroom via `df -h`. ⚠️ Snapshots **pin reflink extents** — disk space from pruned Docker layers is only released once older snapshots are deleted (`snapper -c nvme delete --sync <n>`). See [`snapshots-psicopompo.md`](snapshots-psicopompo.md).
 

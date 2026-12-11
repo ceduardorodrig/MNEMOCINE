@@ -16,6 +16,10 @@ daemon owns it** and everything else asks it for a lease.
 **No workload touches the GPU without a lease.** There is no CPU fallback (ADR-020): a job that
 does not fit **waits**.
 
+The same shape governs the paid model quota: one declared gateway (`hl-infer` / `stenio-hub`), an
+allowlist in `mnemocine/network/llm-consumers.txt`, and the static rule `HOMELAB-LLM-GATEWAY` —
+see [`llm-gateway.md`](llm-gateway.md).
+
 ## Requesting a lease
 
 ```bash

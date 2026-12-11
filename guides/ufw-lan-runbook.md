@@ -246,11 +246,14 @@ Swarm manager last:
 ## 5. Verification per host
 
 ```bash
-# 1. Swarm health (kavure, and any node that is part of the cluster).
+# 1. Swarm health — run on a MANAGER (kavure). A worker (psicopompo) answers
+#    "This node is not a swarm manager" (verified 2026-12-04).
 docker node ls
 
-# 2. The subnet route still works (through kavure's subnet router).
-tailscale ping 192.168.3.1
+# 2. The subnet route still works (through kavure's subnet router). Use ping:
+#    `tailscale ping` only reaches tailnet peers and answers "no matching peer"
+#    for a LAN address such as 192.168.3.1 (verified 2026-12-04).
+ping -c 1 192.168.3.1
 
 # 3. The DOCKER-USER chain carries the tailnet RETURN.
 sudo iptables -S DOCKER-USER
@@ -293,6 +296,9 @@ RETURN makes the block correct in either order — keep it unconditionally.
 - **The `DOCKER-USER` block only:** delete the `# BEGIN UFW AND DOCKER` … `# END UFW AND DOCKER`
   section from `after.rules` and `sudo ufw reload` (or flush the chain live:
   `sudo iptables -F DOCKER-USER`).
+  > ⚠️ Flushing `DOCKER-USER` live **removes the LAN protection immediately** (published container
+  > ports become LAN-reachable until the chain is rebuilt). Do it only from a console/tailnet session
+  > you can recover, and re-apply the block in the same maintenance window.
 - **Full restore:** `ufw-docker` backs up `after.rules` before editing; restore that file and
   reload. Keep a copy of the pre-change `after.rules` for the whole rollout window.
 

@@ -1,0 +1,150 @@
+name: Sync Tailscale ACLs
+
+# GitOps for the tailnet policy — Tailscale's official tailscale/gitops-acl-action
+# recipe, with the v6 gate in front of it.
+#   - Pull request → gate (policy.lock + shape rules) and the vendor tests; applies NOTHING
+#   - Push to main → the same gate, then APPLIES
+#
+# THE GATE IS NOT THE PR'S CHECKER. The checker, the HuJSON pre-pass and the
+# rules are read from the pull request's BASE commit and verified against
+# ci/trusted.sha256, so editing contrib/ inside the branch cannot neutralise
+# the check. On the one bootstrap PR that installs contrib/ (the base has no
+# gate yet), the PR's checker runs with a loud warning and must be reviewed by
+# the owner.
+#
+# THE BARRIER IS NOT BRANCH PROTECTION. Measured 2026-12-05, this repository's
+# branch-protection endpoint answers 403 ("Upgrade to GitHub Pro or make this
+# repository public") and `protected=false`, so `acls` cannot be a required
+# status check. The barrier is the engine's own gate on the merge path:
+# `stenio acl check policy.hujson --lock policy.lock`, run by `stenio hub merge`
+# against the exact head (patches/gb-669-hub-merge-acl.patch; the owner applies
+# it because src/hub/merge.rs is a GATE-TRUST anchor). This workflow is the PR's
+# fast feedback; the merge path is what cannot be skipped.
+#
+# THE ACTION NEEDS THE PATH SPELLED OUT. It reads `policy-file`, default
+# `./policy.hujson` at the workspace root, while the PR is checked out at
+# `pr/` — see the assertion step below.
+#
+# Requirements (Settings → Secrets and variables → Actions):
+#   TS_OAUTH_ID  — client ID of the federated credential (scope `policy_file`)
+#   TS_AUDIENCE  — audience of that credential
+#   TS_TAILNET   — tailnet name (next to the logo at the top of the admin console)
+#
+# Documentation:
+#   https://github.com/tailscale/gitops-acl-action
+#   https://tailscale.com/kb/1581/workload-identity-federation
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  acls:
+    permissions:
+      contents: read
+      id-token: write # the action obtains a JWT from GitHub (OIDC)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@v6
+        with:
+          path: pr
+          fetch-depth: 0
+
+      - name: Resolve the trusted base commit
+        id: base
+        run: |
+          set -euo pipefail
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ]; then base="${{ github.event.before }}"; fi
+          case "$base" in
+            ""|0000000000000000000000000000000000000000) base=origin/main ;;
+          esac
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the trusted base
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          path: trusted
+          fetch-depth: 1
+
+      - name: Verify the trusted checker
+        run: |
+          set -euo pipefail
+          if [ -f trusted/ci/trusted.sha256 ]; then
+            cd trusted
+            sha256sum -c ci/trusted.sha256
+          else
+            echo "::warning::BOOTSTRAP: the base has no ci/trusted.sha256; owner review is mandatory."
+          fi
+
+      # First step after the hash check: it fails on an ADDED range or
+      # wildcard, on a moved host, on a widened selector, on a changed ssh
+      # action, on a legacy `acls` block — and on any semantic change at all
+      # until policy.lock is regenerated in the same commit.
+      - name: Policy lock and shape rules
+        run: |
+          set -euo pipefail
+          if [ -f trusted/contrib/acl-check.sh ]; then
+            trusted/contrib/acl-check.sh pr/policy.hujson pr/policy.lock
+          else
+            echo "::warning::BOOTSTRAP: the base has no gate; running the PR checker. Owner review is mandatory."
+            pr/contrib/acl-check.sh pr/policy.hujson pr/policy.lock
+          fi
+
+      - name: Tests artefact matches the policy
+        run: |
+          set -euo pipefail
+          pr/contrib/slice-tests.sh --verify pr/policy.hujson pr/tests_block.hujson
+
+      - name: Fetch version-cache.json
+        uses: actions/cache@v5
+        with:
+          path: ./version-cache.json
+          key: version-cache.json-${{ github.run_id }}
+          restore-keys: |
+            version-cache.json-
+
+      # The vendor action reads `policy-file`, whose default is
+      # `./policy.hujson` RELATIVE TO THE WORKSPACE ROOT. This job checks the
+      # pull request out at `pr/`, so the default does not exist and both the
+      # Deploy and the Test step failed on a file that was never there. The
+      # input is now explicit (`policy-file: pr/policy.hujson`); this step is
+      # the assertion that the explicit path exists and is the file the gate
+      # above just read — the gate and the action must not drift apart.
+      - name: The file the action applies is the file the gate checked
+        run: |
+          set -euo pipefail
+          test -s pr/policy.hujson || {
+            echo "::error::pr/policy.hujson is missing or empty; the action defaults to ./policy.hujson, which does not exist here"
+            exit 1
+          }
+          test -s pr/policy.lock || { echo "::error::pr/policy.lock is missing"; exit 1; }
+          printf 'applying pr/policy.hujson (%s bytes, sha256 %s)\n' \
+            "$(wc -c < pr/policy.hujson)" "$(sha256sum pr/policy.hujson | cut -d' ' -f1)"
+
+      - name: Deploy ACL
+        if: github.event_name == 'push'
+        id: deploy-acl
+        uses: tailscale/gitops-acl-action@v1
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tailnet: ${{ secrets.TS_TAILNET }}
+          policy-file: pr/policy.hujson
+          action: apply
+
+      - name: Test ACL
+        if: github.event_name == 'pull_request'
+        id: test-acl
+        uses: tailscale/gitops-acl-action@v1
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tailnet: ${{ secrets.TS_TAILNET }}
+          policy-file: pr/policy.hujson
+          action: test

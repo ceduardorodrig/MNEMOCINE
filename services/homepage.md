@@ -91,14 +91,77 @@ noise without adding information. The rule:
 | `kuaray` | `100.94.209.99:2375` | dockerproxy |
 | `ybyra` | `100.66.224.34:2375` | dockerproxy |
 
-> **Socket proxy hardening (verified 2026-11-27).** Homepage only reads the container list, inspect and
-> stats, so every proxy now runs `CONTAINERS=1`, `EVENTS`/`PING`/`VERSION` and `POST=0`, `IMAGES=0`,
+> **Socket proxy hardening (verified 2026-11-27; corrected 2026-12-04).** Homepage reads only the container
+> **list** (`/containers/json`) and **stats** (`/containers/{id}/stats`), not inspect, so every proxy runs
+> `CONTAINERS=1`, `EVENTS`/`PING`/`VERSION` and `POST=0`, `IMAGES=0`,
 > `INFO=0`, `NETWORKS=0`, `SERVICES=0`, `TASKS=0`
 > ([Homepage Docker docs](https://gethomepage.dev/configs/docker/)). The `kavure` proxy listens on loopback
 > only (Homepage uses the socket). `/api/docker/statuses` answered for all five instances. Rollback per host:
 > copy `<compose>.prev-sec2` back and `docker compose up -d dockerproxy`.
 > The tailnet policy limits `tcp:2375` to `tag:monitoring` (applied and audited 2026-11-27); follow-up in
 > `HB-132`. Still open: anything on kavure can read all proxies.
+>
+> **2026-12-04 — `kuaray`: nginx guard blocks inspect (`Config.Env`).** The list response carries no `Config`
+> or `Env` key; `GET /containers/<id>/json` does. On kuaray that exposed the Miracena MariaDB secrets
+> (`MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `MYSQL_USER`) and the Frappe stack. A `dockerproxy-guard`
+> (`nginx:alpine`, host network) now holds `100.94.209.99:2375` and allowlists only `/_ping`, `/version`,
+> `/containers/json` and `/containers/<id>/stats`; inspect, logs, export and events return `403`. The raw
+> proxy moved to `127.0.0.1:2375`. Proof: list `200` (34 containers), inspect `403`, stats `200`, Homepage
+> `/api/docker/statuses?server=kuaray` `200` (17 chips). Config: `nginx.conf` + `compose.yml` in
+> `/home/kuaray/homelab/dockerproxy/`; rollback `cp compose.yml.bak-20261204-envguard compose.yml && docker
+> compose up -d --remove-orphans`. The per-endpoint toggle does not exist in tecnativa/docker-socket-proxy
+> (`CONTAINERS` is one coarse switch — [README](https://github.com/Tecnativa/docker-socket-proxy#grant-or-revoke-access-to-certain-api-sections)),
+> hence the L7 guard. 
+>
+> **2026-12-04 — `psicopompo`, `ybyra`, `ybytu`: same guard replicated (inspect `403`).**
+> The same `nginx.conf` (only the bind IP changes) was applied host by host, `dockerproxy` moved to
+> `127.0.0.1:2375` and a `dockerproxy-guard` (`nginx:alpine`, `network_mode: host`) holding the tailnet
+> IP. On **psicopompo** the open inspect returned `Config.Env` with ≥42 secret-bearing variables,
+> including `BORG_PASSPHRASE`, `TS_AUTH_KEY`, `MERCADOPAGO_ACCESS_TOKEN` and `POSTGRES_PASSWORD`.
+> Proof from kavure (the consumer), all three hosts: list `200`, stats `200`, `/_ping`+`/version` `200`,
+> **inspect `403`, events `403`, logs `403`**, and `/api/docker/statuses` `200`:
+
+| Host | Containers (list) | Homepage chips (statuses `200`) | 24 h proxy log |
+|---|---|---|---|
+| psicopompo | 9 | 8 | list/ping from kavure only; a one-off local inspect burst from a bridge container (`172.26.0.1`, 19:59–20:02) plus 3 host self-inspects — not recurring, not Homepage |
+| ybyra | 10 | 5 | `/_ping` + `/containers/json` only; zero inspect, zero `/logs` |
+| ybytu | 8 | 7 | `/_ping` + `/containers/json` only; zero inspect, zero `/logs` |
+
+> **Caveat (2026-12-04):** `ybyra` and `ybytu` are 952 MiB / 2-vCPU cloud-edge VMs where Docker runs
+> on `zram` swap; under load `kswapd0` pins a core and `dockerd` stalls for tens of seconds, so the
+> proxy returns `502`/timeouts and `/api/docker/statuses` intermittently returns `000`. The guard itself
+> stays correct — in every serving window, proven from kavure, list/stats `200` and inspect/events `403`.
+> This is host capacity, not the guard: the guard footprint is ~5 MiB (`nginx:alpine`, idle) and the
+> containers total only ≈163 MiB; `psicopompo` (large host) is unaffected and steady.
+>
+> Config on each host: `nginx.conf` + `compose.yml` under `~/homelab/dockerproxy/` (`/home/edu` on
+> psicopompo, `/home/ubuntu` on ybyra and ybytu) with backup `compose.yml.bak-20261204-envguard`.
+> Rollback per host: `cp compose.yml.bak-20261204-envguard compose.yml && docker compose up -d --remove-orphans`
+> (`sudo` on ybytu for the root-owned file). Local tools on each host keep full access via `127.0.0.1:2375`;
+> only the tailnet-facing surface is filtered. `events` is now `403` on all guarded hosts — Homepage does
+> not consume it. All four dockerproxy hosts (kuaray, psicopompo, ybyra, ybytu) now refuse inspect over the
+> tailnet.
+
+> **2026-12-04 — engine coverage (`INFRA-COMPOSE-SOCKET-PROXY*`, GB-323).** `stenio` now reads the
+> proxy's own `compose.yml` (and the NAS mirror, like the other `INFRA-COMPOSE-*` rules):
+> **`INFRA-COMPOSE-SOCKET-PROXY`** (ERROR; WARN on the mirror) fires on `POST=1`, `EXEC=1`, a bind that
+> is neither loopback nor tailnet (`0.0.0.0`, `::`, no host IP, a LAN address), and `network_mode: host`
+> without a loopback/tailnet `BIND_CONFIG` — tecnativa's `haproxy.cfg` denies every non-GET request
+> unless `env(POST)` is truthy ([haproxy.cfg](https://github.com/Tecnativa/docker-socket-proxy/blob/master/haproxy.cfg)).
+> **`INFRA-COMPOSE-SOCKET-PROXY-INSPECT`** (WARN) fires when `CONTAINERS=1` and reads are not revoked
+> (`GET` absent or `1`) on a bind another host reaches, because `GET /containers/{id}/json` is the read
+> that returns `Config.Env`. It stays silent on a loopback-only bind, with no published port, with
+> `GET=0`, or with `labels: {homelab.socket-proxy.guard: dockerproxy-guard}` on the proxy service — the
+> guard itself is never matched (nginx mounts no socket and declares no toggle).
+>
+> Measured on the mirror (`/mnt/BACKUP/configs-homelab`, verdicts from the rule's own fixtures plus a
+> scan of each file): `kavure` silent (`127.0.0.1:2375` only, `POST=0`); `psicopompo`, `kuaray`,
+> `ybytu`, `ybyra` → **one INSPECT warning each**, none for a bind or for POST, because the guard in
+> front is not declared in the compose. The mirror itself is not current: `ybyra` is the 02:00 and
+> `kuaray` the 05:02 snapshot of 2026-12-04, and `psicopompo`/`ybytu`/`kavure` are still the
+> 2026-11-27 copies — all five predate today's guard edit, so the next 05:00 `config-backup` is what
+> carries the guarded composes to the NAS. Adding the label per host is a two-line compose edit on the
+> host (never in `/mnt/BACKUP/`), tracked with `HB-132`.
 
 Each service in `services.yaml` with `server:` + `container:` displays live status automatically. Containers in `Exited` states (e.g. on kuaray) appear offline without manual intervention.
 
@@ -108,10 +171,46 @@ Active ordering (cloud infrastructure placed last); **7 groups / 74 tiles**:
 1. **Psicopompo (Workstation & NAS)** — Power on Kavure (WoL), Syncthing, Punktfunk, **hl-infer (12/10)**, **ComfyUI (12/10)**, Glances + runtime infra (Watchtower, Autoheal, Node Exporter, Promtail)
 2. **Sumænimá (ΣÆ Produção)** — Portal, API, Backup, Umami Analytics, **StênioREC (13/10)**, Docker Registry
 3. **Kavure (Serviços & Games)** — Power on Psicopompo (WoL), Project Zomboid, Zomboid Control Panel, Crafty Controller, Minecraft Server, Valheim Server, AioStreams, Comet, n8n Homelab, Grafana, Prometheus, **Loki (12/10)**, **Alertmanager (12/10)**, SearXNG, Pi-hole, Unbound, Home Assistant, Navidrome, Calibre Web + runtime infra
-4. **Miracena (Kuaray)** — Portal Miracena, WordPress, **Plataforma Miracena (31/10; link to the tailnet HTTPS address, siteMonitor on `/api/method/ping`, brand icon `/icons/miracena.svg`)**, n8n, NPM Admin, **StênioSentinel (30/10)**
+4. **Miracena (Kuaray)** — Portal Miracena, WordPress, **Plataforma Miracena (31/10; link to the tailnet HTTPS address, siteMonitor on `/login` since 2026-12-10, brand icon `/icons/miracena.svg`)**, n8n, NPM Admin, **StênioSentinel (30/10)**
 5. **Kuaray (Mídia & Staging)** — Syncthing, Transmission, Prowlarr, Lidarr, slskd, FlareSolverr, Soularr, Vert + runtime infra
-6. **Ybytu (Cloud Borda)** — AdGuard Home, Glances, Uptime Kuma, Changedetection, Ntfy + runtime infra
-7. **Ybyra (Cloud Borda)** — Glances + runtime infra
+6. **Ybytu (Cloud Borda)** — AdGuard Home, Uptime Kuma, Ntfy, Syncthing + runtime infra
+7. **Ybyra (Cloud Borda)** — runtime infra only
+
+> **10/12/2026 (later):** the wallpaper is now the owner's Windows 3 plaid. The `Syncthing · Ybytu` tile has a Docker health chip again, through `syncthing-health` on `ybytu` (`/home/ubuntu/homelab/syncthing-health/compose.yml`): a busybox container on the host network whose only job is to check `http://127.0.0.1:8384/rest/noauth/health`, so the GUI stays on loopback. Verified 10/12/2026 in a rendered screenshot. The Changedetection icon name was fixed (`changedetection`). The Glances health check on `psicopompo` and `kavure` now uses `/api/5/all/limits`: Glances 5 dropped `/api/4`, and autoheal had been restarting both in a loop.
+
+> **10/12/2026 — Frosted glass theme and monitor firewall rule (`kavure`):** `settings.yaml` now sets `theme: dark`, `color: slate`, `headerStyle: boxedWidgets`, `cardBlur: md` and `background` (`image: /icons/background.jpg`, `opacity: 40`). The image is the plain teal Windows 98 desktop, stored in `config/icons/`. `cardBlur` cannot be combined with the background `blur`, `saturate` or `brightness` filters. Backup: `settings.yaml.bak-20261210-theme`. In the same change, a UFW rule on `kavure` allows the Homepage Docker network (`172.29.0.0/16`) to reach TCP `9095`, `9097` and `9098`; the Minecraft, Unbound and Project Zomboid monitors had been timing out. Verified 10/12/2026: Unbound answers 200, the two stopped game servers answer 503.
+
+> **10/12/2026 — Glances removed from both cloud hosts, and every tile audited.** The `glances`
+> containers on ybytu and ybyra were removed (owner decision: they fed no telemetry; Prometheus
+> scrapes node-exporter on `:9100`). The Ybyra `Glances` tile was deleted; ybytu had none since 04/12.
+> Glances tiles of the other hosts stay. The audit (containers on all five hosts, every link and
+> monitor) also fixed four tiles: Docker Registry link is `https` (plain HTTP answers 400), Loki link
+> points to `/ready` (the root answers 404), the Ybytu Syncthing `siteMonitor` was dropped (its web UI
+> listens on loopback only), and the Plataforma Miracena monitor moved to `/login` (the ping method
+> answers 403 to `HEAD`). Backup: `services.yaml.bak-20261210-glances`; rollback: copy it over
+> `services.yaml`.
+>
+> Open at the time (the monitor timeouts were fixed later the same day, see the theme note above): the monitors of Project Zomboid, Minecraft Server and Unbound time out from inside the
+> Homepage container (`:9098`, `:9095`, `:9097` on kavure) while the endpoints answer on the host; the
+> likely cause is the host firewall, which allows container-to-host traffic only on `9100` (verified
+> 2026-12-10, `ufw status`). The Transmission, Lidarr, slskd and Soularr tiles show offline because
+> those containers have been stopped since 06/12.
+
+> **06/12/2026 — `glances` on kuaray stopped flapping (healthcheck moved to the v5 API).** The
+> `Kuaray (Mídia & Staging)` tile had been dropping offline every ~2m44s because `autoheal`
+> recreated the container: the probe still called `GET /api/4/status`, which
+> `nicolargo/glances:latest` (now `v5.0.0.1`) answers **404**. The probe in
+> `/home/kuaray/homelab/glances/compose.yml` now calls `GET /api/5/all/limits` (**200**); the
+> container is `Up (healthy)` with `FailingStreak 0` and autoheal logged nothing in the window.
+> No `services.yaml` change — `server: kuaray` + `container: glances` was never the problem.
+> Detail and rollback: [`../servers/kuaray.md`](../servers/kuaray.md).
+
+> **05/12/2026 — `Changedetection` moved from the Ybytu column to Kavure.** On 04/12 the container
+> left ybytu for RAM (952 MiB host) and now runs on kavure with its datastore (62 MB, 8 watches) at
+> `http://kavure:8082`; the tile was added to group 3 (`services.yaml:177`), icon
+> `changedetection-io`, `server: kavure`, `container: changedetection`. The ybytu data directory is
+> kept as rollback. Verified after the edit: YAML parses, 7 groups, homepage `Up (healthy)`, and the
+> tile resolves inside group 3.
 
 > **13/10/2026 — `StênioREC` moved back to the Sumænimá column:** the tile had been moved to **Psicopompo**
 > on 12/10, but StênioREC is a **Sumænimá product GPU worker**, so it belongs under **Sumænimá (ΣÆ Produção)**.

@@ -14,7 +14,9 @@ Digital book cataloging and automated eBook ingestion server.
 
 | Container | Base Image | Operational Role |
 |---|---|---|
-| `calibre-web-auto` | `crocodilestick/calibre-web-automated:latest` | eBook management, reader UI, and automated book ingestion |
+| `calibre` | `crocodilestick/calibre-web-automated:latest` | eBook management, reader UI, and automated book ingestion |
+
+> **Container name (verified 2026-12-04 on kavure, `docker ps`):** `calibre`, published `100.124.146.77:8083 -> 8083/tcp`, compose `/srv/data/calibre/compose.yml`. The name previously recorded here (`calibre-web-auto`) does not exist on the host.
 
 ## Access
 

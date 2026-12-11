@@ -48,6 +48,8 @@ graph TD
 ## 2. Canonical Port Matrix by Node
 
 > **Reality audit (HB-039, 2026-10-12):** the *Bind Interface* column now records the **observed live bind** (`ss -tlnp` on each node + the compose manifests mirrored under `/mnt/BACKUP/configs-homelab`), not the previously-aspirational value. A row marked **⚠️ defect** is a `0.0.0.0` socket that is **not** firewall-scoped and therefore violates §1 — it must be re-bound to the host's Tailnet IP (`100.x.y.z`) or loopback (tracked by HB-039). Accepted `0.0.0.0` binds are listed in §4.
+>
+> **Re-verified 2026-12-04** on the five nodes with `ss -lntup` + `docker ps` / `docker service ls` / `systemctl` (exact commands in *How this table is verified*, below §4). Rows whose socket was **not** listening that day are marked inline (*no listener 2026-12-04*) instead of being deleted — a desktop app that is closed, or a container that is stopped, keeps its port claim valid but is not evidence of a live socket.
 
 ### 2.1. Psicopompo (`100.82.51.112`) — Workstation, GPU Worker & Tailnet NAS
 
@@ -55,14 +57,14 @@ graph TD
 |---|---|---|---|---|
 | `9090/tcp` | `127.0.0.1` + `100.82.51.112` | **`steniorec`** (Axum/Whisper) | GPU-accelerated audio transcription and streaming STT | [`../services/steniorec.md`](../services/steniorec.md) |
 | `9095/tcp` | `127.0.0.1` + `100.82.51.112` (+ docker subnets via scoped ufw) | **`hl-infer`** | Centralized GPU inference gateway (dynamic VRAM ledger, admission queue, fixed windows) | [`../services/hl-infer.md`](../services/hl-infer.md) |
-| `8188/tcp` | `127.0.0.1` + `100.82.51.112` | **ComfyUI** | Diffusion image generation (GPU `image_gen` consumer; idles at ~84 MiB, generations run under a lease) | [`../services/comfyui.md`](../services/comfyui.md) |
+| `8188/tcp` | `127.0.0.1` + `100.82.51.112` (publish config) | **ComfyUI** | Diffusion image generation (GPU `image_gen` consumer; idles at ~84 MiB, generations run under a lease). **Listening again since 2026-12-04** — it had been `Exited (137)` since 2026-10-21 (a deliberate `compose stop`), restored under the "installed means running" policy | [`../services/comfyui.md`](../services/comfyui.md) |
 | `11434/tcp` | `127.0.0.1` (Ollama) + `100.82.51.112` (`ollama-tailnet` kernel forwarder) | **Ollama** | Local LLM runtime. The tailnet forwarder exists so the autopilot on kavure keeps the local fallback; Ollama itself never leaves loopback. `systemd-socket-proxyd` binds the Tailscale IP (no `0.0.0.0`). Reachable by **tagged servers** — the ACL is the boundary (HB-077) | [`../services/autopilot.md`](../services/autopilot.md) · [`../services/hl-infer.md`](../services/hl-infer.md) |
 | `53/tcp,udp` | `192.168.122.1` (`virbr0`) | **libvirt dnsmasq** | DNS + DHCP for the isolated libvirt NAT network (guest VM `kali-linux`); reachable only on the host-internal `virbr0` bridge, never on LAN/tailnet | [`../servers/psicopompo.md`](../servers/psicopompo.md) |
 | `9777/udp` | `0.0.0.0` (ufw-scoped — see §4) | **Punktfunk Native** | QUIC control & streaming for LAN/tailnet clients | [`../services/punktfunk.md`](../services/punktfunk.md) |
 | `47990/tcp` | `0.0.0.0` (ufw-scoped — see §4) | **Punktfunk Management API** | HTTPS management API (mTLS/bearer auth) | [`../services/punktfunk.md`](../services/punktfunk.md) |
 | `47992,47993/tcp` | `0.0.0.0` (ufw-scoped — see §4) | **Punktfunk Web Console** | Authentication-gated admin console + plugin interface bindings | [`../services/punktfunk.md`](../services/punktfunk.md) |
-| `11470,12470/tcp` | `0.0.0.0` | **Stremio local server** | Embedded Node streaming/transcoding server of the Stremio desktop client (fixed ports 11470 + 12470). **§4 accepted exception (2026-10-13, HB-047)** — the desktop app has a **hardcoded bind** with no configuration knob, so it cannot be re-bound; psicopompo's UFW is tailnet-only (default-deny), so the socket is not LAN/public reachable | [`../services/stremio/stremio-manifest.md`](../services/stremio/stremio-manifest.md) |
-| `8384/tcp` | `127.0.0.1` + `100.82.51.112` | **Syncthing Web** | Web administration UI for vault synchronization | [`../backups/`](../backups/) |
+| `11470,12470/tcp` | `0.0.0.0` (when the app runs) | **Stremio local server** | Embedded Node streaming/transcoding server of the Stremio desktop client (fixed ports 11470 + 12470). **§4 accepted exception (2026-10-13, HB-047)** — the desktop app has a **hardcoded bind** with no configuration knob, so it cannot be re-bound; psicopompo's UFW is tailnet-only (default-deny), so the socket is not LAN/public reachable. **No listener 2026-12-04** — the client was closed (`pgrep` empty); the bind only exists while Stremio runs | [`../services/stremio/stremio-manifest.md`](../services/stremio/stremio-manifest.md) |
+| `8384/tcp` | `127.0.0.1` (syncthing) + `100.82.51.112` via `tailscale serve` (`tailscaled`) | **Syncthing Web** | Web administration UI for vault synchronization (serve mapping verified 2026-12-04: `tcp://…:8384 → 127.0.0.1:8384`) | [`../backups/`](../backups/) |
 | `22000/tcp,udp` | LAN + `tailscale0` | **Syncthing Protocol** | Mutual TLS encrypted synchronization transport | [`../backups/`](../backups/) |
 | `2049/tcp` | `100.82.51.112` / `tailscale0` | **NFSv4 Server** | Encrypted shared NAS storage for `/mnt/BACKUP` (WireGuard) | [`nfs.md`](nfs.md) |
 | `111/tcp,udp` | LAN (`0.0.0.0`, ufw-scoped to tailnet) | **rpcbind** | RPC port mapping daemon for legacy NFS operations | [`nfs.md`](nfs.md) |
@@ -76,7 +78,7 @@ graph TD
 | `4789/udp` | `0.0.0.0` (ufw-scoped to `tailscale0` — see §4) | **Docker VXLAN Overlay** | Encapsulated overlay network packet routing | [`../services/`](../services/) |
 | `2375/tcp` | `127.0.0.1` + `100.82.51.112` | **docker-socket-proxy** | Hardened read-only Docker socket proxy for Homepage | [`service-topology.md`](service-topology.md) |
 | `5000/tcp` | `127.0.0.1` + `100.82.51.112` / `tailscale0` | **registry** | Homelab Docker image registry (TLS + htpasswd). Single source for Swarm images | [`../guides/docker-registry.md`](../guides/docker-registry.md) |
-| `1716/tcp,udp` | LAN (Local Wi-Fi) | **KDE Connect** | Mobile device integration and clipboard syncing | Desktop use |
+| `1716/tcp,udp` | LAN (Local Wi-Fi) | **KDE Connect** | Mobile device integration and clipboard syncing. **No listener 2026-12-04** — `kdeconnectd` is not running (the row is the app's port, not a daemon socket) | Desktop use |
 
 ---
 
@@ -93,6 +95,7 @@ graph TD
 | `9092/tcp` | `0.0.0.0` (Swarm Ingress; UFW-scoped to `tailscale0`) | **backup-sentinel & Ingress** | Backup integrity healthcheck and cluster ingress routing endpoint. **UFW active since 2026-10-13** (HB-047) → LAN blocked, tailnet-only | [`../services/`](../services/) |
 | `9100/tcp` | `127.0.0.1` + `100.124.146.77` | **Node Exporter** | Host OS performance metrics exporter. **Re-bound 2026-10-13 (HB-047)** — `network_mode: host` now passes `--web.listen-address=127.0.0.1:9100` **and** `--web.listen-address=100.124.146.77:9100` (was all interfaces); UFW tailnet-only. Prometheus still scrapes itself → target `up` | [`../services/`](../services/) |
 | `61208/tcp` | `100.124.146.77` / `tailscale0` | **Glances** | Host hardware resource telemetry | [`service-topology.md`](service-topology.md) |
+| `8082/tcp` | `100.124.146.77` / `tailscale0` | **ChangeDetection** | Web page change monitoring — **arrived from ybytu 2026-12-04** (fleet policy); publishes the tailnet IP only, bridge `5000` | [`../services-catalog.md`](../services-catalog.md) |
 | `2375/tcp` | `127.0.0.1` | **docker-socket-proxy** | Loopback only since 2026-11-27 (Homepage uses the local socket) | [`../services/homepage.md`](../services/homepage.md) |
 | `3000/tcp` | `127.0.0.1` + `100.124.146.77` / `tailscale0` | **AioStreams** | Stream aggregation server (tailnet + public Funnel :10000) | [`../services/aiostreams.md`](../services/aiostreams.md) |
 | `3001/tcp` | `100.124.146.77` / `tailscale0` | **Zomboid Control Panel** | Web administrative interface for Project Zomboid dedicated server | [`../servers/kavure.md`](../servers/kavure.md) |
@@ -113,7 +116,7 @@ graph TD
 | `53/tcp,udp` | `127.0.0.1` + `100.124.146.77` / `tailscale0` | **Pi-hole** | Filtering DNS — second peer in the parallel Tailscale race (migrated from kuaray; host networking, `FTLCONF_dns_interface=tailscale0`) | [`dns.md`](dns.md) |
 | `80/tcp` | `127.0.0.1` + `100.124.146.77` | **Pi-hole Web UI (HTTP)** | Pi-hole v6 CivetWeb admin console. **Re-bound 2026-10-13 (HB-047)** — `FTLCONF_webserver_port="100.124.146.77:80o,127.0.0.1:80o,…"` (was `80o,[::]:80o` on all interfaces); loopback kept for the container healthcheck; UFW tailnet-only | [`../services/pihole.md`](../services/pihole.md) |
 | `443/tcp` | `127.0.0.1` + `100.124.146.77` | **Pi-hole Web UI (HTTPS)** | Pi-hole v6 CivetWeb TLS admin console. **Re-bound 2026-10-13 (HB-047)** — `FTLCONF_webserver_port` binds the tailnet IP + loopback for TLS (was `443os,[::]:443os`); UFW tailnet-only | [`../services/pihole.md`](../services/pihole.md) |
-| `5053/tcp` | `127.0.0.1` + `100.124.146.77` | **unbound** | Native recursive DNSSEC resolver (upstream for Pi-hole + AdGuard) | [`../services/unbound.md`](../services/unbound.md) |
+| `5053/tcp,udp` | `127.0.0.1` + `100.124.146.77` | **unbound** | Native recursive DNSSEC resolver (upstream for Pi-hole + AdGuard) | [`../services/unbound.md`](../services/unbound.md) |
 | `9097/tcp` | `100.124.146.77` / `tailscale0` | **hl-unbound-status** | Native Rust HTTP health endpoint for the Homepage unbound tile. **Re-bound 2026-10-13 (HB-047)** — `Environment=UNBOUND_STATUS_ADDR=100.124.146.77:9097` in the unit (binary default was `0.0.0.0`); UFW tailnet-only | [`../services/unbound.md`](../services/unbound.md) |
 | `9095/tcp` | `100.124.146.77` / `tailscale0` | **hl-minecraft-status** | Native Rust HTTP status endpoint for the Homepage Minecraft tile. **Re-bound 2026-10-13 (HB-047)** — `Environment=MC_STATUS_ADDR=100.124.146.77:9095` (binary default `0.0.0.0`); UFW tailnet-only | [`../services/minecraft-status.md`](../services/minecraft-status.md) |
 | `9098/tcp` | `100.124.146.77` / `tailscale0` | **hl-zomboid-health** | Native Rust HTTP status endpoint for the Homepage Project Zomboid tile (TCP probe of the game's RCON `27015`). **Re-bound 2026-10-13 (HB-047)** — `Environment=ZOMBOID_HEALTH_ADDR=100.124.146.77:9098` (binary default `0.0.0.0`); UFW tailnet-only | [`../services/zomboid-health.md`](../services/zomboid-health.md) |
@@ -121,8 +124,13 @@ graph TD
 | `8443/tcp` | `100.124.146.77` / `tailscale0` | **Tailscale Serve (stenio-hub)** | Tailnet-only TLS in front of the Stenio shared work ledger (token required); not a Funnel port | [`../servers/kavure.md`](../servers/kavure.md) |
 | `8797/tcp` | `127.0.0.1` | **stenio-hub** | Stenio shared work ledger server (since 2026-11-27) | [`../servers/kavure.md`](../servers/kavure.md) |
 | `9096/tcp` | `0.0.0.0` (UFW-scoped — see §4) | **hl-wol-relay** | Wake-on-LAN relay target to wake **psicopompo** & receive emergency shutdown from Kururu. **Re-bound 2026-10-14 (HB-074)** — native bind `0.0.0.0` replaces `tailscale serve`; UFW restricted to `192.168.3.55`, `192.168.3.100` and `tailscale0` | [`../services/wol-relay.md`](../services/wol-relay.md) |
-| `25565/tcp` | `tailscale0` (was LAN + `tailscale0`) | **Minecraft Dominium** | Dedicated Minecraft server game port. **UFW active since 2026-10-13** (HB-047) → LAN blocked, tailnet-only (owner decision: no LAN players — reached by tailnet shared users only) | [`../services/crafty.md`](../services/crafty.md) |
+| `25565/tcp` | `0.0.0.0` (docker-proxy; UFW-scoped to `tailscale0` — see §4) | **Minecraft Dominium** | Dedicated Minecraft server game port. **UFW active since 2026-10-13** (HB-047) → LAN blocked, tailnet-only (owner decision: no LAN players — reached by tailnet shared users only). **Bind corrected 2026-12-04:** `ss` shows `0.0.0.0:25565` (`docker-proxy`), not `tailscale0` — the restriction is the firewall, as in §4 | [`../services/crafty.md`](../services/crafty.md) |
+| `2456-2458/udp` | `0.0.0.0` (`docker-proxy`; UFW-scoped to `tailscale0` — see §4) | **Valheim dedicated server** | Game + query ports of the `valheim-server` container (also listed in the ACL shared-user grant). Sees LAN/WAN through `docker-proxy`; UFW keeps it tailnet-only. **Added 2026-12-04** (was missing from the matrix) | [`../servers/kavure.md`](../servers/kavure.md) |
+| `24454/udp` | `0.0.0.0` (`docker-proxy`; UFW-scoped to `tailscale0` — see §4) | **`crafty-controller` (UDP)** | UDP publish of the same `crafty-controller` container that publishes `25565`; the ACL shared-user grant lists `24454` explicitly. **Added 2026-12-04** (was missing from the matrix). The game that opened it is **not** recorded in the vault — *not verified* | [`../services/crafty.md`](../services/crafty.md) |
+| `25575/tcp` | `127.0.0.1` (`docker-proxy`) | **Crafty RCON** | Minecraft RCON of the Dominium server, published to loopback only (no tailnet/LAN reach). **Added 2026-12-04** | [`../services/crafty.md`](../services/crafty.md) |
 | `40000/udp` | `0.0.0.0`, `[::]` (`tailscaled`) | **Tailscale Peer Relay** | High-throughput direct peer-to-peer WireGuard relay underlay. **Allowed in UFW 2026-10-29** | [`tailscale.md`](tailscale.md) |
+| `111/tcp,udp` | `127.0.0.1` + `[::1]` | **rpcbind** | RPC port mapper for NFS client mounts; loopback-only socket (HB-047 drop-in). **Added 2026-12-06** — listening but had no row in this section | [`nfs.md`](nfs.md) |
+| `1900,5353/udp` | `0.0.0.0` / `*` | **Home Assistant discovery** (SSDP + mDNS) | Multicast discovery for the `network_mode: host` HA container; accepted by UFW `before.rules` for `239.255.255.250:1900` and `224.0.0.251:5353`. **Added 2026-12-06** | [`../services/home-assistant.md`](../services/home-assistant.md) |
 
 > **Correction (2026-10-13):** the row **`8766/tcp` — `sae-core_asciline`** was removed. The service
 > does **not exist**: the `sae-core` stack has exactly `api`, `db`, `valkey`, `umami-db` and `backup`
@@ -139,10 +147,11 @@ graph TD
 | `443/tcp` | — (**not bound on `ybyra`**) | **— (no local listener)** | **No `443` listener on `ybyra`** (verified 2026-10-13): the public **TLS** edge is the **Tailscale Funnel** (`sumaenima`/`miracena`/`kavure`), not a local nginx/Certbot. Doc drift registered for HB-052 | [`tailscale.md`](tailscale.md) |
 | `2375/tcp` | `100.66.224.34` / `tailscale0` | **docker-socket-proxy** | Edge Docker metrics collector for Homepage over Tailnet | [`../services/homepage.md`](../services/homepage.md) |
 | `9100/tcp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **Node Exporter** | Edge host OS metrics scraped by Prometheus (host firewall rejects non-tailnet inbound) | [`../services/`](../services/) |
-| `61208/tcp` | `100.66.224.34` / `tailscale0` | **Glances** | Edge node resource telemetry | [`service-topology.md`](service-topology.md) |
-| `9092/tcp` | `0.0.0.0` (Swarm Ingress) | **Swarm Ingress Mesh** | Ingress mesh routing across cluster nodes | [`../services/`](../services/) |
+| `61208/tcp` | `100.66.224.34` + `127.0.0.1` (`docker-proxy`) | **Glances** | Edge node resource telemetry | [`service-topology.md`](service-topology.md) |
+| `9092/tcp` | `0.0.0.0` (`docker-proxy` — published port, not dockerd ingress) | **Swarm Ingress Mesh** | Ingress/routing endpoint for the cluster. **Re-verified 2026-12-04:** `ss` shows `docker-proxy` (a *published task port*, here `sae-core_backup`), and the socket **comes and goes** with task placement on `ybyra` (absent in one read, present in the next) — it is not a permanent `dockerd`-owned ingress socket on this node | [`../services/`](../services/) |
 | `7946/tcp,udp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **Swarm Gossip** | Control plane cluster heartbeat | [`../services/`](../services/) |
 | `111/tcp,udp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **rpcbind** | RPC port mapper for NFS client mounts | [`nfs.md`](nfs.md) |
+| `4789/udp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **Swarm VXLAN** | Inter-container overlay packet transport; inherent `0.0.0.0`. **Added 2026-12-06** — listening on this node, absent from the section | [`../services/`](../services/) |
 
 ---
 
@@ -153,14 +162,16 @@ graph TD
 | `53/udp,tcp` | `100.115.253.109` + `127.0.0.1` | **AdGuard Home** | Network-wide filtering DNS — active peer in the parallel Tailscale race. **Re-bound 2026-10-13 (HB-013 root fix)** — publishes on the tailnet IP + loopback; the in-container `bind_hosts` stays `0.0.0.0` (`docker-proxy` forwards host `IP:53` → container `172.22.0.2:53`), freeing `127.0.0.53` for the `systemd-resolved` stub | [`dns.md`](dns.md) |
 | `3000/tcp` | `100.115.253.109` | **AdGuard Web** | Web administration console and query audit log. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.115.253.109:3000:3000` (was all interfaces); nft INPUT tailnet-only | [`dns.md`](dns.md) |
 | `3002/tcp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **Uptime Kuma** | Multi-node uptime monitor and incident alerting | [`service-topology.md`](service-topology.md) |
-| `8082/tcp` | `100.115.253.109` | **ChangeDetection** | Web page update monitoring and alert engine. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.115.253.109:8082:5000` (was all interfaces); nft INPUT tailnet-only | [`service-topology.md`](service-topology.md) |
+| `8082/tcp` | ~~`100.115.253.109`~~ | **ChangeDetection** | **Moved to kavure 2026-12-04** (`100.124.146.77:8082`) under the "installed means running" fleet policy; no listener on ybytu any more. See the kavure table | [`../services-catalog.md`](../services-catalog.md) |
 | `8083/tcp` | `100.115.253.109` | **Ntfy** | Lightweight mobile push notification gateway. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.115.253.109:8083:80` (was all interfaces); nft INPUT tailnet-only | [`service-topology.md`](service-topology.md) |
 | `9100/tcp` | `0.0.0.0` (host nftables → tailnet only — see §4) | **Node Exporter** | Host OS performance telemetry exporter | [`../services/`](../services/) |
-| `61208/tcp` | `100.115.253.109` / `tailscale0` | **Glances** | Cloud host resource monitoring | [`service-topology.md`](service-topology.md) |
+| `61208/tcp` | **no listener (2026-12-06)** | ~~Glances~~ | Was documented as `100.115.253.109` / `tailscale0`. Re-measured: `ss -lntup` on ybytu carries no 61208 socket and `docker ps` shows the container up without a published port — the row is stale, not the service | [`../services/monitoring.md`](../services/monitoring.md) |
 | `40000/udp` | `0.0.0.0`, `[::]` (`tailscaled`) | **Tailscale Peer Relay** | High-throughput direct peer-to-peer WireGuard relay | [`tailscale.md`](tailscale.md) |
 | `9096/tcp` | `100.115.253.109` | **hl-wol-dispatcher** | Smart WoL Dispatcher with automatic failover. **Re-bound 2026-10-13 (HB-047)** — `EnvironmentFile=/etc/wol-relay.env` sets `WOL_LISTEN_ADDR=100.115.253.109` (binary default `0.0.0.0`); the nft `:9096` allow is now moot (no wildcard socket) | [`../services/wol-relay.md`](../services/wol-relay.md) |
 | `2375/tcp` | `100.115.253.109` / `tailscale0` | **docker-socket-proxy** | Restricted Docker API socket queried by Homepage | [`../services/homepage.md`](../services/homepage.md) |
 | `22000/tcp,udp` | `100.115.253.109` / `tailscale0` | **Syncthing Protocol** | Mutual TLS encrypted peer sync transport (KeePass cold DB mirror — HB-064) | [`../services/syncthing.md`](../services/syncthing.md) |
+| `8443/tcp` | `100.115.253.109` / `tailscale0` (`tailscaled`) | **Tailscale Serve (ntfy)** | Tailnet-only TLS in front of Ntfy: `tailscale serve status` → `https://ybytu.chimaera-heptatonic.ts.net:8443 → http://100.115.253.109:8083`. **Added 2026-12-04** — the mapping existed in `tailscaled` but was in neither this matrix nor [`tailscale.md`](tailscale.md) | [`../servers/ybytu.md`](../servers/ybytu.md) |
+| `8384/tcp` | `127.0.0.1` (syncthing) | **Syncthing Web** | Loopback-only web UI of the `syncthing@ubuntu` service mirroring the KeePass cold DB. **Added 2026-12-04** (undocumented earlier) | [`../services/syncthing.md`](../services/syncthing.md) |
 | `111/tcp,udp` | `127.0.0.1` + `[::1]` | **rpcbind** | RPC port mapper for NFS client mounts. **Re-bound 2026-10-13 (HB-047)** — systemd `rpcbind.socket` drop-in limits it to loopback (the two `nfs4` mounts stayed up); nft INPUT tailnet-only | [`nfs.md`](nfs.md) |
 
 ---
@@ -173,7 +184,8 @@ graph TD
 
 | `5678/tcp` | `100.94.209.99` / `tailscale0` | **n8n (Miracena)** | Workflow automation engine (Miracena stack; migrated from kavure 2026-10-04) | [`../services/n8n.md`](../services/n8n.md) |
 | `8446/tcp` | `100.94.209.99` / `tailscale0` (HTTPS) | **Client platform (Frappe), `tailscale serve`** | Tailnet-only HTTPS proxy to the loopback port `127.0.0.1:8081` (31/10/2026; undo: `tailscale serve --https=8446 off`). Not Funnel | [`../services/miracena-stack.md`](../services/miracena-stack.md) |
-| `8085/tcp` | `100.94.209.99` / `tailscale0` | **Miracena WordPress** | Miracena legacy CMS environment | [`../servers/kuaray.md`](../servers/kuaray.md) |
+| `9099/tcp` | `100.94.209.99` / `tailscale0` | **miracena-stenio** | Miracena-side service container `miracena-stenio` publishing `100.94.209.99:9099` (up since 2026-12-02 at the audit). **Added 2026-12-04** — the listener existed but was absent from this matrix, i.e. an undocumented service port | [`../services/miracena-stack.md`](../services/miracena-stack.md) |
+| `8085/tcp` | `100.94.209.99` / `tailscale0` | **Miracena WordPress** | Miracena legacy CMS environment (`miracena-wordpress`, `8085:80`) | [`../servers/kuaray.md`](../servers/kuaray.md) |
 | `81/tcp` | `100.94.209.99` / `tailscale0` | **Miracena NPM Admin** | Nginx Proxy Manager admin UI (Miracena stack) | [`../servers/kuaray.md`](../servers/kuaray.md) |
 | `8180,8445/tcp` | `100.94.209.99` / `tailscale0` | **Miracena NPM HTTP/HTTPS** | Nginx Proxy Manager ingress for the Miracena stack | [`../servers/kuaray.md`](../servers/kuaray.md) |
 | `8384/tcp` | `127.0.0.1` + `100.94.209.99` / `tailscale0` | **Syncthing Web** | Web admin interface for backup repository sync | [`../backups/`](../backups/) |
@@ -181,14 +193,11 @@ graph TD
 | `9100/tcp` | `127.0.0.1` + `100.94.209.99` | **Node Exporter** | Host performance metrics exporter. **Re-bound 2026-10-13 (HB-047)** — `--web.listen-address` now set to loopback **and** the tailnet IP (was `0.0.0.0`); UFW tailnet-only | [`../services/`](../services/) |
 | `61208/tcp` | `100.94.209.99` / `tailscale0` | **Glances** | Host hardware and disk storage telemetry | [`service-topology.md`](service-topology.md) |
 | `9696/tcp` | `100.94.209.99` | **Prowlarr** | Centralized torrent indexer proxy manager. **Re-bound 2026-10-13 (HB-047)** — compose now publishes `100.94.209.99:9696:9696` (was all interfaces); UFW tailnet-only | [`../servers/kuaray.md`](../servers/kuaray.md) |
-| `8686/tcp` | `100.94.209.99` | **Lidarr** | Music collection management daemon. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:8686:8686` (was all interfaces); UFW tailnet-only | [`../services/lidarr.md`](../services/lidarr.md) |
 | `8191/tcp` | `100.94.209.99` | **Flaresolverr** | Cloudflare verification bypass daemon. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:8191:8191` (was all interfaces); UFW tailnet-only | [`../services/flaresolverr.md`](../services/flaresolverr.md) |
-| `9091/tcp` | `100.94.209.99` | **Transmission RPC** | Web management API for torrent client. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:9091:9091` (was all interfaces); UFW tailnet-only | [`../servers/kuaray.md`](../servers/kuaray.md) |
-| `5030/tcp` | `100.94.209.99` | **slskd** | Headless Soulseek P2P client daemon. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:5030:5030` (was all interfaces); UFW tailnet-only | [`../services/soularr-slskd.md`](../services/soularr-slskd.md) |
-| `8265/tcp` | `100.94.209.99` | **Soularr** | Automation bridge connecting Soulseek to Lidarr. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:8265:8265` (was all interfaces); UFW tailnet-only | [`../services/soularr-slskd.md`](../services/soularr-slskd.md) |
 | `3030/tcp` | `100.94.209.99` | **Vert** | Media content proxy web UI. **Re-bound 2026-10-13 (HB-047)** — compose publishes `100.94.209.99:3030:80` (was all interfaces); UFW tailnet-only | [`../services/vert.md`](../services/vert.md) |
-| `51413/tcp` | `0.0.0.0` (ufw-scoped — see §4) | **Transmission Peer** | BitTorrent peer transfer port; §4-accepted wildcard bind, LAN blocked by UFW since 2026-10-13 (HB-047) → tailnet-only | [`../servers/kuaray.md`](../servers/kuaray.md) |
 | `111/tcp,udp` | `127.0.0.1` + `[::1]` | **rpcbind** | RPC port mapper for NFS client mounts. **Re-bound 2026-10-13 (HB-047)** — systemd `rpcbind.socket` drop-in limits it to loopback (the node is an NFSv4 **client** only — no remote rpcbind needed); UFW tailnet-only | [`nfs.md`](nfs.md) |
+| `8081/tcp` | `127.0.0.1` (`docker-proxy`) | **Frappe frontend** (`miracena-frappe-frontend-1`) | Container target of the `tailscale serve` mapping on `8446` (`127.0.0.1:8081->8080`); loopback only. **Added 2026-12-06** — the listener existed with no row | [`../services/miracena-stack.md`](../services/miracena-stack.md) |
+| `5053/tcp,udp` | `127.0.0.1` + `100.94.209.99` | **unbound** | Native recursive DNSSEC resolver on the media node; both protocols listening. **Added 2026-12-06** | [`../services/unbound.md`](../services/unbound.md) |
 
 ---
 
@@ -221,10 +230,10 @@ Not every `0.0.0.0` listening socket represents a vulnerability. The following e
 | `80/tcp`, `443/tcp` | **Ybyra public edge** (`sae-edge_proxy`) | The **designated public HTTP edge** (Zone 4): the `sae-edge_proxy` container publishes `80` on `0.0.0.0` via `docker-proxy` (image `nginx-sumaenima`). **Correction 2026-10-13 (HB-052):** there is **no `443` listener on `ybyra`** — the public TLS edge is the **Tailscale Funnel** (`sumaenima`/`miracena`/`kavure`), not a local nginx/Certbot |
 | `2377/tcp`, `4789/udp`, `7946/tcp,udp`, `9092/tcp` | **Docker Swarm control plane & ingress mesh** | `dockerd` binds the raft port (`2377`), gossip (`7946`), VXLAN (`4789`) and the ingress mesh (`9092`) on `0.0.0.0` by design — there is **no per-interface bind**. Exposure is controlled at the **firewall layer** (psicopompo UFW whitelists `7946`/`4789` to the tailnet; ybyra nft rejects non-tailnet inbound; **kavure UFW active since 2026-10-13 (HB-047)** → LAN blocked, tailnet-only) |
 | `111/tcp,udp`, `9100/tcp` | **Ybyra host services** (rpcbind, Node Exporter) | Bound `0.0.0.0` but the host `nftables` INPUT chain accepts **only** `tailscale0`, `22` and the peer-relay UDP port, rejecting everything else — effectively tailnet-only |
-| `3001/tcp`, `3002/tcp`, `9100/tcp` | **Ybytu host services** (Homepage, Uptime Kuma, Node Exporter) | Host-network containers/binary bound `0.0.0.0`; the host `nftables` INPUT chain accepts **only** `tailscale0` plus an explicit allow list (`9096`, `8334`, `22000`, `8384`, `40000`) — these three are not in it, so they are reachable on the tailnet only |
+| `3002/tcp`, `9100/tcp` | **Ybytu host services** (Uptime Kuma, Node Exporter) | Host-network containers/binary bound `0.0.0.0`; the host `nftables` INPUT chain accepts **only** `tailscale0` plus an explicit allow list (`9096`, `8334`, `22000`, `8384`, `40000`) — these two are not in it, so they are reachable on the tailnet only. **Corrected 2026-12-04:** `3001` left this row — Homepage moved to `kavure` (HB-095, 2026-11-18) and `ss` shows **no `3001` listener** on `ybytu` |
 | `1716/tcp,udp`, `20048/tcp,udp`, `22000/tcp,udp` | **Psicopompo LAN/tailnet services** (KDE Connect, NFS `rpc.mountd`, Syncthing) | Bound `0.0.0.0` but **never internet-reachable** — psicopompo's UFW INPUT policy is `DROP`. KDE Connect is LAN discovery (UDP broadcast), `rpc.mountd` serves LAN-side NFS clients, Syncthing is the vault sync transport (LAN + `tailscale0`) |
 | `9096/tcp` | **hl-wol-relay** (psicopompo / kavure) | Redundant WoL daemon and emergency shutdown receiver on x86 nodes. Listens on `0.0.0.0` to receive local physical-LAN packets from Kururu (`192.168.3.55`) and peer x86 nodes in soft-off/booting states prior to Tailscale mesh readiness. Inbound traffic is strictly restricted by host UFW to trusted node IPs (`192.168.3.55`, `192.168.3.41`/`192.168.3.100`) and `tailscale0` (HB-074) |
-| `51413/tcp,udp`, `22000/tcp,udp` | **Kuaray LAN/tailnet services** (Transmission peer, Syncthing) | Bound `0.0.0.0` for BitTorrent peer transfers and tailnet sync transport. Samba (`139`, `445`) and xrdp (`3389`) were deactivated and their UFW rules purged on 2026-10-15 |
+| `22000/tcp,udp` | **Kuaray LAN/tailnet services** (Syncthing) | Bound `0.0.0.0` for tailnet sync transport; `51413` dropped when the Transmission container left the host (verified 2026-12-06: no socket, no container). Samba (`139`, `445`) and xrdp (`3389`) were deactivated and their UFW rules purged on 2026-10-15 |
 | `11470/tcp`, `12470/tcp` | **Stremio desktop local server** (psicopompo) | The embedded Node streaming/transcoding server of the Stremio **desktop client** binds fixed ports `11470`/`12470` with **no configuration knob** — it cannot be re-bound to loopback. psicopompo's UFW is tailnet-only (`deny incoming`), so the socket is not LAN/public reachable. Reviewed under HB-047 (2026-10-13); accepted as an unavoidable fixed bind |
 | `18555/tcp` | **Home Assistant embedded go2rtc WebRTC** (kavure) | The HA `go2rtc` integration **generates** `webrtc: listen: ":18555/tcp"` into a `/tmp` config (`homeassistant/components/go2rtc/server.py`) and exposes **no override** — a user `/config/go2rtc.yaml` is ignored, and `debug_ui` only *adds* the API on `:11984` (worse). `network_mode: host` is mandatory for IoT discovery. Reviewed under HB-047 (2026-10-13); accepted as an unavoidable fixed bind (kavure's UFW is tailnet-only, and no camera is configured) |
 | `40000/udp` | **Tailscale Peer Relay** (kavure / ybytu) | Underlay WireGuard relay daemon (`tailscaled --relay-server-port=40000`). Binds `0.0.0.0` by design to receive direct peer-to-peer relay packets from LAN and WAN. Allowed in UFW on kavure (2026-10-29); accepted by ybytu nftables |
@@ -235,7 +244,55 @@ Not every `0.0.0.0` listening socket represents a vulnerability. The following e
 
 ---
 
+## How this table is verified
+
+Repeat these commands instead of guessing; a row is only "verified" after its port **and** its owner process match. All reads are non-mutating.
+
+```bash
+# 1. Sockets + owning process, per node (root is needed for the process column).
+#    Local node (psicopompo):
+sudo ss -lntp; sudo ss -lnup
+#    Tailnet nodes (BatchMode = never prompt; the fleet uses keys / Tailscale SSH):
+for h in kavure kuaray ybytu; do ssh -o BatchMode=yes "$h" 'sudo ss -lntp; sudo ss -lnup'; done
+#    ybyra answers on Tailscale SSH (plain ssh to it can hang):
+tailscale ssh ubuntu@ybyra 'sudo ss -lntp; sudo ss -lnup'
+
+# 2. Who owns a published port: container (docker-proxy) vs host service.
+sudo docker ps --format '{{.Names}}|{{.Ports}}|{{.Status}}'
+sudo docker service ls                     # Swarm services (kavure = manager)
+sudo docker inspect <container> --format '{{.State.Status}} {{.State.FinishedAt}}'
+
+# 3. Native units behind a port.
+systemctl list-units --type=service --state=running --no-legend
+systemctl status hl-wol-relay hl-unbound-status hl-minecraft-status hl-zomboid-health
+
+# 4. tailscaled-owned sockets are `tailscale serve` / Funnel, never a service bind.
+tailscale serve status; tailscale funnel status
+
+# 5. Close the row: does it answer, and on which address?
+curl -sS -o /dev/null -w '%{http_code}\n' http://100.124.146.77:9097/health
+```
+
+**Interpretation rules learned the hard way:**
+
+- A `users:(("docker-proxy",…))` socket is a **published container port**; the service name in the compose file, not the process name, is the owner. `users:(("tailscaled",…))` means the socket is `tailscale serve`/Funnel in front of a loopback port — record **both** hops.
+- A port present in the table but absent from `ss` is **not** automatically a doc error: stopped containers (`Exited (137)`) and closed desktop apps (Stremio, KDE Connect) legitimately have no socket. Mark it *no listener <date>* instead of deleting the claim.
+- `docker service ls` ports (`*:9092->9092/tcp`) move between nodes with task placement — a port can be present on `ybyra` in one read and gone in the next; check twice before calling it a divergence.
+- Exit nodes and subnet routes are **netmap-filtered**: on a **tagged** node `tailscale exit-node list` prints `no exit nodes found` even when the exit nodes exist. Verify from an **untagged** device (e.g. `kururu`).
+- `ss` shows the real bind, so a doc claim like "binds `tailscale0`" must be checked against the *firewall* rationale in §4, not trusted as an interface name.
+
+---
+
 ## 5. Changelog
+
+### 2026-12-04 — Reality re-audit of the matrix (5 nodes, `ss` + `docker` + `systemctl`)
+
+- **Measured, not assumed.** Every row checked against `ss -lntup` on `psicopompo`, `kavure`, `kuaray`, `ybytu`, `ybyra` and against `docker ps` / `docker service ls` / `systemctl` for the owner. Method promoted to the section *How this table is verified* so the next agent repeats it.
+- **Not listening on the day:** ComfyUI `8188` (container `comfyui` `Exited (137)` since 2026-10-21 — **superseded the same evening:** started under the "installed means running" policy, `HTTP 200` on `127.0.0.1:8188`), Stremio `11470/12470` (client closed), KDE Connect `1716` (`kdeconnectd` not running). Rows annotated instead of removed.
+- **Bind corrected:** kavure `25565` is `0.0.0.0` via `docker-proxy` (the `tailscale0` column was aspirational); §4 already carried the exception, the matrix now agrees.
+- **Missing rows added:** kavure `2456-2458/udp` (Valheim), `24454/udp` (crafty UDP publish), `25575/tcp` (Crafty RCON, loopback); kuaray `9099/tcp` (`miracena-stenio` — an undocumented service port); ybytu `8443/tcp` (`tailscale serve` → Ntfy) and `8384/tcp` (loopback Syncthing web). 12 rows diverged in total: 3 sockets gone, 1 stale §4 row, 1 wrong bind, 1 wrong owner/mechanism, 6 missing rows.
+- **Stale claim removed:** ybytu `3001` (Homepage left for kavure on 2026-11-18, HB-095) dropped from the §4 exception row.
+- **Nuance recorded:** ybyra `9092` is a `docker-proxy` of a *published task* (`sae-core_backup`) that moves with placement — not a permanent `dockerd` ingress socket.
 
 ### 2026-10-29 — Tailscale Peer Relay (40000/udp) UFW Allowance on Kavure
 

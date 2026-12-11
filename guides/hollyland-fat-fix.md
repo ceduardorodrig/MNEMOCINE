@@ -149,6 +149,11 @@ sudo mount -o remount,flush /run/media/edu/TARGET_DEVICE
 
 ## Manual Recovery Procedure
 
+> ⚠️ **Destructive command — read before running.** `fsck.vfat -a` repairs without asking: it writes
+> to the FAT and can delete or rename lost clusters. Confirm the device with `lsblk`/`blkid` and
+> unmount **every** partition on it first — running it on the wrong `/dev/sdX` destroys data. The
+> udev path is guarded by `ID_FS_TYPE=vfat` + vendor `3547`; the manual path has no such guard.
+
 When operating on an unconfigured system:
 
 ```bash

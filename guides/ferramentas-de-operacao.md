@@ -125,7 +125,7 @@ CLI history and navigation hooks are registered in interactive shell configurati
 
 ### Tailnet SSH Configuration (2026-10-06)
 
-Host definitions in `~/.ssh/config` point strictly to **Tailnet IPs** (`100.66.224.34` for ybyra, `100.117.164.8` for ybytu) rather than public cloud interfaces, ensuring deterministic latency and avoiding external firewall rate-limits during `stenio --tools` cluster sweeps.
+Host definitions in `~/.ssh/config` point strictly to **Tailnet IPs** (`100.66.224.34` for ybyra, `100.115.253.109` for ybytu — corrected 2026-12-04; the old `100.117.164.8` no longer belongs to the host) rather than public cloud interfaces, ensuring deterministic latency and avoiding external firewall rate-limits during `stenio --tools` cluster sweeps.
 
 ## Service Naming Convention (`hl-` prefix)
 

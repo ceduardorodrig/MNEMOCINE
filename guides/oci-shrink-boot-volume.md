@@ -29,6 +29,10 @@ The target is to replace the running instance with an identical 50 GB instance: 
 ### Phase 2 — Migration Window & Cutover
 4. **Edge Failover:** Scale up backup standby services on kavure (`sae-edge_proxy-standby`, `sae-edge_tunnel-standby`, `sae-edge_umami-standby`) to maintain zero public downtime.
 5. **Terminate Legacy Instance:**
+   > 🛑 **Destructive and irreversible.** `--preserve-boot-volume false` **deletes the boot volume**
+   > with everything on it, and `--force` skips the confirmation. Verify the OCID is `ybyra`'s (not
+   > the replacement's), and confirm the Tailscale state, `config-backup` and instance metadata are
+   > on the NAS **before** running it. There is no undo.
    ```bash
    oci compute instance terminate --instance-id <YBYRA_OCID> --preserve-boot-volume false --force
    ```

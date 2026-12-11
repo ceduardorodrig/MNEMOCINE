@@ -66,7 +66,9 @@ To guarantee that remote shares appear automatically as mounted **Network Drives
 1. **Mount Automation Script:** `~/.local/bin/homelab-sftp-mount.sh`
    - Checks whether the target endpoint is already mounted (`gio mount -l`).
    - If missing, mounts via `gio mount sftp://{host}/` with a 5-second defensive timeout in case the host is currently powered down.
-2. **User Systemd Service:** `~/.config/systemd/user/hl-sftp-mount.service` (`Type=oneshot`).
+2. **User Systemd Service:** `~/.config/systemd/user/hl-sftp-mount.service` (`Type=oneshot`, `RemainAfterExit=no` since 2026-12-06 so each run ends `inactive (dead)`).
 3. **Periodic Health Check Timer:** `~/.config/systemd/user/hl-sftp-mount.timer`
-   - Triggers 30 seconds following graphical session initialization and repeats every 5 minutes.
+   - `OnStartupSec=30s` plus `OnUnitActiveSec=5m`, i.e. 30 seconds after the timer starts and every 5 minutes after each service activation.
    - Ensures that if an offline server (such as `kuaray`) boots after Psicopompo has already initialized, it is discovered and mounted automatically the moment it becomes reachable.
+
+> **06/12/2026 — the timer never fired, and now does.** `hl-sftp-mount.service` carried `RemainAfterExit=yes`, so it stayed `active (exited)` forever; `OnUnitActiveSec=5m` counts from the activation of a unit that never deactivates, and `systemctl --user list-timers` showed `Trigger: n/a` with the last run on 2026-12-03 20:44 — the "recover every 5 min" never happened. Fix: `RemainAfterExit=no` (one token; `Type=oneshot` then ends `inactive (dead)` after each run, giving the timer its reference point). The script is idempotent — `gio mount -l` short-circuits an existing mount — so a 5-minute cadence costs one `gio` call and never remounts over a live share. Verified live: `daemon-reload`, service stopped, timer restarted → real run at 14:51:27 (`Result=success`, `ExecMainStatus=0`), next trigger 14:56:27, second run at 14:56:29, third at 15:01:30 (5-minute cadence holding), service `inactive (dead)` between runs. Backup `hl-sftp-mount.service.bak-20261206` (and `.timer.bak-20261206`, untouched); rollback: restore the service file, `systemctl --user daemon-reload && systemctl --user restart hl-sftp-mount.timer`.

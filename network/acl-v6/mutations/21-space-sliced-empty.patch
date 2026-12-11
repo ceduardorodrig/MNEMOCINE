@@ -1,0 +1,19 @@
+--- a/policy.hujson
++++ b/policy.hujson
+@@ -655,7 +655,7 @@
+ 	// `src` cannot be an autogroup ("unknown user or host"), so a concrete
+ 	// member e-mail is used.
+ 	// ========================================================================
+-	"tests": [
++ "tests": [
+ 		// ==================================================================
+ 		// THE CI GUARD (v5). Every assertion below is a path that must keep
+ 		// working or must stay closed. A failure makes Tailscale REJECT the
+@@ -830,7 +830,6 @@
+ 		{ "src": "ybytu", "proto": "tcp", "accept": ["kuaray:81", "psicopompo:5000", "kuaray:8446"] },
+ 
+ 		// --- DENY pins: infrastructure ports a member must NOT reach. ---
+-		{ "src": "ceduardorodrig@gmail.com", "deny": ["tag:server:2375", "tag:server:2049", "tag:registry:5000"] },
+ 		// ...and a PURE server (kuaray, no tag:monitoring) must not reach the
+ 		// Docker socket proxy on kavure. `src: tag:server` would be FALSE here:
+ 		// kavure carries tag:monitoring too, so grant 5a can match it.

@@ -1,6 +1,6 @@
 ---
 tags: [homelab, env, sops, backup, secrets]
-pending: [HB-026, HB-051, HB-103, HB-115, HB-131]
+pending: [HB-026, HB-115, HB-131]
 ---
 
 # Centralized Secrets Management (.env) with SOPS/age
@@ -64,6 +64,18 @@ cp  secrets/generated/sumaenima.env /mnt/NVME_PCI/homelab/sumaenimahub/sumaenima
 scp secrets/generated/sumaenima.env ybyra:/home/ubuntu/homelab/sumaenima/.env   # Sumænimá edge/SPA subset
 ```
 
+## How to verify this worked
+
+The store's invariant is **two** age recipients — one on psicopompo, one on kavure — so losing a host does not lose the secrets. One reading:
+
+```fish
+cd /mnt/NVME_PCI/agentic-ai/mnemocine; rg -c 'sops_age__list_[0-9]+__map_recipient=' secrets.enc.env
+```
+
+Expected (2026-12-06 19:01 -03): `2`. A `1` means a re-encrypt ran with `--age`, or from a directory that did not see `.sops.yaml`, and the kavure recipient was dropped — HB-064.
+
+The second key is real, not just declared: `ssh root@kavure 'ls -l /home/kavure/.config/sops/age/keys.txt'` shows the file on 2026-12-06, and the off-host copy `ls -l /mnt/BACKUP/secrets-escrow/age-keys-2026-11-23.gpg` shows `-rw-------` and 618 bytes. Neither reading proves **decryption** — that needs the passphrase and belongs to the drill in [`../recovery/psicopompo-loss.md`](../recovery/psicopompo-loss.md) §2 G1, not to an agent's verification.
+
 ## Secret Inventory
 
 | Service | Target File | Present in Store? | Variable Prefix |
@@ -75,7 +87,7 @@ scp secrets/generated/sumaenima.env ybyra:/home/ubuntu/homelab/sumaenima/.env   
 | Zomboid Panel | `/srv/data/zomboid-panel/.env` (kavure) | ⚠️ Config only (no secrets) | — |
 | Minecraft (crafty) | Config in `crafty.sqlite` | N/A (SQLite, not .env) | — |
 | n8n (Homelab) | `/srv/data/n8n/.env` (kavure) | ✅ | `N8N_*` |
-| n8n (Miracena) | `/srv/data/miracena/.env` (kuaray) | ✅ | `N8N_*` (shared stack env) |
+| n8n (Miracena) | `/srv/data/miracena/.env` (kuaray) | ✅ 2026-12-10 | `MIRACENA_N8N_ENCRYPTION_KEY` (verified equal to the live container; `N8N_ENCRYPTION_KEY` is the kavure value) |
 | SearXNG | `/srv/data/searxng/.env` (kavure) | ✅ | `SEARXNG_*` |
 | Monitoring | `/srv/data/monitoring/.env` (kavure) | ✅ | `GRAFANA_ADMIN_PASSWORD` |
 | **Docker Registry** (psicopompo) | `~/homelab/registry/auth/htpasswd` (bcrypt — derived) | ✅ 2026-09-29 | `REGISTRY_USER`, `REGISTRY_PASSWORD` |
@@ -152,6 +164,13 @@ Oracle Cloud VMs (`ybytu`, `ybyra`) are managed via API directly from the termin
 >   OpenCode Go key under a second name; no `OPENAI_BASE_URL`, and the store has no such key). Hermes
 >   `stt` has no explicit provider, so the `openai`/`whisper-1` block is only a fallback and now has no key.
 >   Rollback: `~/.hermes/.env.prev-o1` (mode 0600, remove once validated).
+
+> **Re-verified 2026-12-04 (HB-051c, HB-115):** kuaray `~/.ssh/authorized_keys` is two lines — the disabled stale
+> entry and the current `U3VF75dsd…` key — and `ssh-keygen -lf` lists only the current one, so no key was lost when
+> the duplicate was commented out. `rg OPENAI_API_KEY ~/.hermes/.env` on psicopompo returns nothing (only
+> `OPENCODE_GO_API_KEY`), and kavure `/srv/data/sumaenimahub/SUMAENIMA-HUB/.env` still reads `0640 kavure:1001`,
+> which is the barrier the `sae-core_backup` container needs. HB-051 now stands only on (a), the inline
+> `TS_AUTH_KEY` the owner declined to rotate twice.
 
 Reconnaissance recorded three secret-hygiene gaps. The previous platform's token is remediated here; the
 `TS_AUTH_KEY` was rotated the same day, but the replacement value was then exposed in a chat
@@ -285,7 +304,7 @@ nodes, verified 2026-10-13:
 |---|---|---|---|---|
 | psicopompo (current client key) | `~/.ssh/id_ed25519.pub` | `U3VF75dsdtt+CY4F96oS71X06g6FozSvs4PQA3xaSIs` | `edu@psicopompo` | — |
 | psicopompo | `~/.ssh/authorized_keys` | `/Ry7XvbkZczypEogPEaIodholanjrb9BVuB6s/44s4k` | `kavure` | **Legitimate** — kavure's own user key (matches kavure `~/.ssh/id_ed25519.pub`); keep |
-| kuaray | `~/.ssh/authorized_keys` | `GLg5fhclnN5FjgxdlrGTsrKf0VAGOjxrm0MheTLYnuE` | `edu@Psicopompo` | **Vestigial** — stale and duplicated ×2; superseded by the current key |
+| kuaray | `~/.ssh/authorized_keys` | `GLg5fhclnN5FjgxdlrGTsrKf0VAGOjxrm0MheTLYnuE` | `edu@Psicopompo` | **Vestigial** — the line now carries the prefix `# disabled 2026-11-27 (HB-051c)`; re-verified 2026-12-04: one active key, no duplicate |
 | kuaray | `~/.ssh/authorized_keys` | `U3VF75dsdtt+CY4F96oS71X06g6FozSvs4PQA3xaSIs` | `edu@psicopompo` | **Current key** — keep |
 | kavure | `~/.ssh/authorized_keys` | `U3VF75dsdtt+CY4F96oS71X06g6FozSvs4PQA3xaSIs` | `edu@psicopompo` | **Current key** — keep |
 
@@ -325,6 +344,21 @@ Sensitive configuration files must strictly enforce permissions `0600` (read/wri
 | kavure | `/srv/data/homeassistant/config/secrets.yaml` | `0600` |
 | ybyra | `/home/ubuntu/homelab/sumaenima/.env` | `0600` |
 | ybytu | `/home/ubuntu/homelab/changedetection/data/secret.txt` | `0600` |
+| psicopompo | `~/.hermes/.hermes_history` | `0600` (was `0644`; HB-131, 2026-12-04) |
+| psicopompo | `~/.hermes/logs/gateway.log` | `0600` (was `0644`; HB-131, 2026-12-04) |
+
+### Scanner Allowlist: Third-Party Source Trees (HB-131, 2026-12-04)
+
+Two directories under the Hermes scratch cache hold **third-party source code**, not credentials of this homelab. `SEC-SECRETS` and `SEC-SECRET-WRITTEN-TO-DISK` fire on their example fixtures (`Config.Env` dumps, `password = "..."` in docs and tests), so both paths are allowlisted **by absolute path**, never by content:
+
+| Path | Origin | Why it fires | Action |
+|---|---|---|---|
+| `~/.hermes/cache/scratch/frappe-src/` | Frappe/ERPNext source tree, cloned for reading | framework examples and test fixtures carry literal `password`/`secret` fields | keep; exclude from scans; never copy into the vault |
+| `~/.hermes/cache/scratch/ntfy/` | ntfy source tree, cloned for reading | example config and test fixtures with token-shaped values | keep; exclude from scans; never copy into the vault |
+
+Deleting them is not remediation: the values belong to upstream projects and were never valid here. The allowlist is scoped to the disposable scratch cache; if either tree is re-cloned somewhere else, the finding returns and must be judged again.
+
+Also part of HB-131: 15 `docker inspect` spill findings live in `~/.hermes/cache/terminal-output/*.log` (7-day TTL, disposable), plus `~/.hermes/.env.prev-*`/`.env.bak.*` copies and one tool backup carrying `ZOMBOID_ADMINPASSWORD`. Their destruction is `shred -u`, which `GATE-STORAGE` denies to agents: it stays an **owner action** (`stenio gate override --rule GATE-STORAGE --for 1h --reason "HB-131 spill wipe"`, then the wipe). File permissions and this allowlist are done; the wipe is not.
 
 ---
 

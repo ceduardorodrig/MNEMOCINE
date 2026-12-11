@@ -32,7 +32,7 @@ graph TB
         ybytu[ybytu<br>100.115.253.109]
         ybyra[ybyra<br>100.66.224.34]
         kavure[kavure<br>100.124.146.77]
-        sumaenima[sumaenima - Edge Tunnel<br>100.85.140.67]
+        sumaenima[sumaenima - Edge Tunnel<br>100.75.200.18]
         anansi[anansi<br>100.71.232.79]
         kururu[kururu<br>100.127.188.45]
     end
@@ -45,7 +45,7 @@ graph TB
         kavure ---|enp1s0 192.168.3.41 · 1000 Mb/s| switch
         kuaray ---|enp7s0 192.168.3.200 · 100 Mb/s| switch
         kuaray -.-|wlan 192.168.3.53 fallback| router
-        kururu ---|wlan 192.168.3.55| router
+        kururu ---|mlan0 192.168.3.55| router
     end
 
     subgraph oracle[Oracle Cloud Infrastructure — 10.0.0.0/24]
@@ -109,7 +109,13 @@ Internet → ISP Router (192.168.3.1) ⇄ IT-BLUE LE-4203 Switch ⇄ { psicopomp
 | ybyra | `100.66.224.34` | `10.0.0.40/24` | `ens3` |
 | kuaray | `100.94.209.99` | `192.168.3.200/24` (Wired, primary, route metric 100) · `192.168.3.53/24` (Wi-Fi, **deliberate backup**, metric 600) | `enp7s0` · `wlp6s0` |
 | kavure | `100.124.146.77` | `192.168.3.41/24` | `enp1s0` |
-| sumaenima | `100.85.140.67` | (Tailnet tunnel node on ybyra) | — |
+| sumaenima | `100.75.200.18` | (Tailnet tunnel node on ybyra) | — |
+| kururu | `100.127.188.45` | `192.168.3.55/24` | `mlan0` |
+| miracena | `100.106.106.95` | not observed (no `:22` open; tagged edge node) | — |
+
+> **Verified 2026-12-06** (`tailscale status --json`, 15 devices = 1 self + 14 peers): `kururu` and `miracena` were live nodes missing from this table, now added. `kururu`'s Wi-Fi interface is `mlan0`, not `wlan` as the diagram above shows. `miracena` answers as an edge node but no SSH port was open, so its LAN address is **not observed**, not guessed.
+
+> **Verified 2026-12-04** (`tailscale status --json`): the edge tunnel node answers as **`sumaenima` `100.75.200.18`**. The previous `100.85.140.67` is not in the tailnet and does not answer `ping` — that was a stale address from the node's earlier registration.
 
 ## Docker Subnet Mapping
 
@@ -143,11 +149,14 @@ Internet → ISP Router (192.168.3.1) ⇄ IT-BLUE LE-4203 Switch ⇄ { psicopomp
 ### Psicopompo — 4 Disks + Cloud Remote
 | Storage Pool | Block Device | Filesystem | Mountpoint | Capacity | Allocation |
 |---|---|---|---|---|---|
-| System NVMe | `/dev/nvme1n1p2` | Btrfs | `/` (Subvolumes `@`, `@home`) | 462 GB | OS + Local Docker containers |
-| Data NVMe PCIe | `/dev/nvme0n1p5` | Btrfs | `/mnt/NVME_PCI` | 1.7 TB | Repositories, AI weights, LLM models |
-| SSD SATA | `/dev/sda1` | Btrfs | `/mnt/SSD_SATA` | 448 GB | Local staging and game cache |
-| HDD SATA | `/dev/sdb1` | Btrfs | `/mnt/BACKUP` | 932 GB | Canonical homelab NAS storage and backup targets |
+| System NVMe | `/dev/nvme0n1p2` | Btrfs | `/` (Subvolumes `@`, `@home`) | 462 GB | OS + Local Docker containers |
+| Data NVMe PCIe | `/dev/nvme1n1p5` | Btrfs | `/mnt/NVME_PCI` | 1.7 TB | Repositories, AI weights, LLM models |
+| SSD SATA | `/dev/sdb1` | Btrfs | `/mnt/SSD_SATA` | 448 GB | Local staging and game cache |
+| HDD SATA | `/dev/sda1` | Btrfs | `/mnt/BACKUP` | 932 GB | Canonical homelab NAS storage and backup targets |
+| HDD SATA (second) | `/dev/sdc1` | Btrfs | `/mnt/HDD_SATA` | 932 GB | Bulk local storage, not exported |
 | Google Drive | `gdrive:` (rclone) | FUSE | `/home/edu/Google_Drive` | 5 TB | Cloud backup and archives |
+
+> **Verified 2026-12-04** (`lsblk` + `findmnt`): the kernel device names in this table were wrong before this check — `/` is `nvme0n1p2`, `/mnt/BACKUP` is `sda1` and `/mnt/SSD_SATA` is `sdb1` (the two SATA names were swapped, and the NVMe names too). `/mnt/HDD_SATA` (`sdc1`, 932 GB, Btrfs) was missing. Two removable USB disks are outside the table: `sdd1` (1.8 TB ext4, mounted as `/run/media/edu/EXPANSION-2TB`) and `sde1` (1.8 TB exFAT, not mounted).
 
 ### Kuaray — Storage Node
 | Storage Pool | Block Device | Filesystem | Mountpoint | Capacity | Allocation |
@@ -164,7 +173,7 @@ Internet → ISP Router (192.168.3.1) ⇄ IT-BLUE LE-4203 Switch ⇄ { psicopomp
 
 | Traffic Route | Transit Path |
 |---|---|
-| User → Sumænimá Public Web App | HTTPS → **ybyra** (Primary Edge Proxy, port 443) → **kavure** (Port 9090 via Swarm overlay) |
+| User → Sumænimá Public Web App | HTTPS → **ybyra** (Funnel terminates TLS in `sae-edge_tunnel`; no `443` listener on the host) → `sae-edge_proxy` on `:80` (`mode: host`) → **kavure** `sae-core_api:9090` inside the `sae-net` overlay (no published host port) |
 | GPU Inference Workers → Core API | `sae-net` Overlay (Psicopompo GPU → Kavure Backend API & Valkey) |
 | Mobile Remote Access → Home Assistant | Tailnet HTTPS Mesh → `kavure:8123` |
 | Mobile Remote Access → AioStreams | Tailscale Funnel Public Endpoint → `kavure:10000` |

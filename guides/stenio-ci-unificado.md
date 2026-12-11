@@ -31,10 +31,15 @@ STENIO-SENTINEL (Engine Repository, PUBLIC)
 
 CONSUMERS (Any ecosystem repository)
 └── .github/workflows/ci.yml
-       - uses: ceduardorodrig/STENIO-SENTINEL/.github/actions/stenio-check@v1
+       - uses: ceduardorodrig/STENIO-SENTINEL/.github/actions/stenio-check@v2
          with:
            scope: all
 ```
+
+> **Corrected 2026-12-04 — the action major track is `@v2` for engine 5.x.** `@v1` is pinned to
+> the engine 4.x line and no longer floats to a newer major (the action's own `action.yml` states
+> "`@v1`: engine 4.x, `@v2`: 5.x"). Consumers that want the current engine must use `@v2`; the local
+> checkout is at engine `v5.8.1` (`bedf6ef`) and both tags exist on the remote.
 
 **Results:** CI completes in **~9 seconds** (download only), enforces a single shared engine version across repositories, and upgrading the engine across all projects requires only publishing a GitHub tag.
 
@@ -57,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: StenioSentinel — audit repository
-        uses: ceduardorodrig/STENIO-SENTINEL/.github/actions/stenio-check@v1
+        uses: ceduardorodrig/STENIO-SENTINEL/.github/actions/stenio-check@v2
         with:
           scope: all
           path: .
@@ -70,9 +75,10 @@ jobs:
 |---|---|---|---|
 | `scope` | ✅ | — | `hub`, `homelab`, `vault`, `cv`, `fork`, `mirror`, `all` |
 | `path` | ❌ | `.` | Target directory to audit |
-| `strict` | ❌ | `false` | Fail on warnings in addition to errors |
+| `strict` | ❌ | `false` | Kept for 4.x callers; since 5.0.0 an ERROR fails the job with or without it |
+| `advisory` | ❌ | `false` | Report ERROR findings without failing the job (engine 5.0.0+) |
 | `github-format` | ❌ | `true` | Emits `::error` and `::warning` annotations on PRs |
-| `version` | ❌ | latest release | Pin to a specific binary release (e.g. `v4.0.0`) |
+| `version` | ❌ | track default | Pin to a specific binary release (e.g. `v5.8.1`); a track never floats to a later major |
 
 ### Scope Selection Matrix
 
@@ -91,10 +97,10 @@ jobs:
 
 | Tag Ref | Target | Example |
 |---|---|---|
-| **`v1`** (Major floating branch) | The **Composite Action** — updated on every release | `uses: …/stenio-check@v1` |
-| **`vX.Y.Z`** (Immutable SemVer) | The **Binary Release Asset** | `releases/download/v4.0.0/stenio` |
+| **`v1` / `v2`** (Major floating tracks) | The **Composite Action** — `v1` = engine 4.x, `v2` = engine 5.x | `uses: …/stenio-check@v2` |
+| **`vX.Y.Z`** (Immutable SemVer) | The **Binary Release Asset** | `releases/download/v5.8.1/stenio` |
 
-The `v1` tag represents the action interface contract, distinct from binary engine SemVer tags. `release.yml` automatically updates the `v1` floating pointer on new releases.
+The major track is the action interface contract, distinct from binary engine SemVer tags. Each track is updated on releases **inside its own major**; it never floats to a later major (verified 2026-12-04 in `action.yml`). Moving consumers from engine 4.x to 5.x therefore requires changing the `uses:` ref to `@v2`.
 
 ## Publishing a New Engine Release
 
@@ -110,7 +116,7 @@ $ git tag -a vX.Y.Z -m "release vX.Y.Z" && git push origin main vX.Y.Z
 
 | Repository | Scope | Status |
 |---|---|---|
-| `STENIO-SENTINEL` | Self-test | ✅ Engine v4.0.0 |
+| `STENIO-SENTINEL` | Self-test | ✅ Engine v5.8.1 (2026-12-04) |
 | `ceduardorodrig` (CV) | `cv` | ✅ Passing |
 | `WITH-SMOOTH-MOTION` | `all` | ✅ Passing |
 | `MCMOJAVE-CURSOR-UNIFIED` | `all` | ✅ Passing |
@@ -131,5 +137,5 @@ $ git tag -a vX.Y.Z -m "release vX.Y.Z" && git push origin main vX.Y.Z
 
 ## See Also
 
-- [`../governance/release-policy.md`](../governance/release-policy.md) — SemVer release standards
-- [`../governance/stenio/README.md`](../governance/stenio/README.md) — Engine architecture
+- [`../governance/release-policy.md`](../../governance/release-policy.md) — SemVer release standards
+- [`../governance/stenio/README.md`](../../governance/stenio/README.md) — Engine architecture
