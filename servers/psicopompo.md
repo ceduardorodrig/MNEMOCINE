@@ -17,6 +17,8 @@ pending: [HB-121, HB-139, HB-152, GB-610, HB-161]
 | **CPU** | Intel Xeon E-2246G @ 3.60 GHz — 6C/12T |
 | **GPU** | NVIDIA GeForce RTX 5050 |
 | **RAM** | 46 GB (ZRAM: 46.9 GB zstd compressed RAM) |
+| **PSU** | Dazz ROP 550 W, ATX, 80 Plus Bronze, active PFC, 100–240 V, 2× PCIe connectors (owner-stated 2026-12-13; not readable from software; specs from the [KaBuM listing](https://www.kabum.com.br/produto/196349/fonte-dazz-rop-atx-550w-80-plus-bronze-pfc-ativo), 12 V rail amperage not published). |
+| **Power limits** | CPU PL1 80 W / PL2 112 W (read 2026-12-13, `/sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw`); GPU 130 W (`nvidia-smi`, default = max). Idle read 2026-12-13: CPU package ≈ 37 W, GPU ≈ 36 W. No wall-power measurement exists; Prometheus `rapl` collector reports 0 on this host. |
 | **OS Disk** | 465,8 GB NVMe (Kingston NV3, `SNV3S500G`) — `/dev/nvme0n1p2` is `/` (verified 2026-12-04, `lsblk -dno NAME,SIZE,MODEL` + `findmnt /`) |
 | **PCIe Work Disk** | 1,8 TB NVMe (Kingston NV2, `SNV2S2000G`) — `/dev/nvme1n1p5` → `/mnt/NVME_PCI` — Btrfs array |
 | **SATA SSD** | 448 GB (Kingston A400) — `/mnt/SSD_SATA` |
