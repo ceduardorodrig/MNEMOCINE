@@ -34,7 +34,7 @@ See also: [`servers/psicopompo.md`](psicopompo.md) · [`guides/hyprland-noctalia
 | **Direct Scanout** (`direct_scanout=2`, automatic for games) | 35 titles (36 when Valheim closes) | ✅ Sub-millisecond latency |
 | **Smooth Motion** (`with-smooth-motion`) | Valheim (modular to any title) | ✅ Native without gamescope jitter |
 | **Adaptive Scanout Wrapper** (`with-smooth-motion`) | Smooth Motion titles | ✅ Suspends scanout during play, restores on exit |
-| **Global DLSS Upgrade** | All DLSS titles | ✅ Configured via `environment.d` |
+| **Global DLSS Upgrade** | DLSS titles on `proton-cachyos-slr` / `GE-Proton` (ignored by Valve `proton_experimental`) | ✅ Configured via `environment.d` |
 
 ## 🛠️ Declarative Steam Launch Configuration (`steam-launch-options`)
 
@@ -69,7 +69,9 @@ steam-launch-options ge-update  # Pull and unpack latest GE-Proton release
 
 ### Global Environment Variables (`~/.config/environment.d/gaming.conf`)
 
-- **Global DLSS Upgrade:** `PROTON_DLSS_UPGRADE=1` ensures games automatically leverage modern DLSS DLL revisions.
+- **Global DLSS Upgrade (`PROTON_DLSS_UPGRADE=1`, verified 2026-12-14):** Automatically downloads and injects the latest official non-dev `nvngx_dlss.dll`, `nvngx_dlssd.dll`, and `nvngx_dlssg.dll` into each game prefix (`drive_c/windows/system32/umu/`) from `https://loathingkernel.github.io/proton-upscalers/manifest.json` and enables `DXVK_NVAPI_DRS_SETTINGS` overrides (`WINE_UPSCALER_REPLACE=dlss`).
+  - **⚠️ Proton Experimental caveat (verified 2026-12-14):** `PROTON_DLSS_UPGRADE` is implemented by `umu-protonfixes` (`protonfixes/upscalers.py`), which is bundled in **`proton-cachyos-slr`** (`/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/proton:2592,2595`) and **`GE-Proton`** (`~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/proton:2504,3188`), **not** in Valve's official **`Proton - Experimental`** (`~/.local/share/Steam/steamapps/common/Proton - Experimental/proton`, `experimental-11.0-20261209-x86_64` — zero matches for `PROTON_DLSS_UPGRADE`, `protonfixes`, or `upscalers`). Any DLSS title assigned to `proton_experimental` runs the game's bundled `nvngx_dlss.dll` without auto-upgrade.
+  - **Upstream sources:** [CachyOS Gaming Wiki — Proton-CachyOS DLSS Upgrade](https://wiki.cachyos.org/configuration/gaming/) · [CachyOS/proton-cachyos](https://github.com/CachyOS/proton-cachyos) · [Open-Wine-Components/umu-protonfixes (`upscalers.py`)](https://github.com/Open-Wine-Components/umu-protonfixes) · [ValveSoftware/Proton (official runtime variables)](https://github.com/ValveSoftware/Proton)
 - **Dedicated Shader Cache (12 GB):** `__GL_SHADER_DISK_CACHE_SIZE=12000000000` prevents shader compilation stutter on initial game launches.
 - **Steam Shader Pre-Caching Disabled:** Disabled in Steam settings to avoid redundant cache downloads, as CachyOS and GE Proton bundle modern codec libraries.
 

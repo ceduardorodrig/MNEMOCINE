@@ -51,6 +51,14 @@ pending: [HB-121, HB-139, HB-152, GB-610, HB-161]
 ### Audio Pipeline: GB207 HDMI Audio Disablement
 The NVIDIA proprietary driver spawns 6 duplicate HDMI audio sinks for a single display. WirePlumber disables the redundant GB207 controller via `~/.config/wireplumber/wireplumber.conf.d/51-disable-gb207.conf` (`device.disabled = true` on `alsa_card.pci-0000_01_00.1`), preserving built-in analog audio, Bluetooth headphones, and Punktfunk virtual outputs.
 
+### Zen Browser hardware video decoding on NVIDIA (measured 2026-12-13)
+Zen 1.25.1b (Firefox 161 base) decoded video in software (CPU package 77–87 °C while playing) until the Vulkan Video path was forced on. **Working configuration, with the RDD sandbox left ON:**
+- `media.hardware-video-decoding-vulkan.enabled = true` (set in `about:config`, stored in `prefs.js`).
+- `media.hardware-video-decoding-vulkan.force-enabled = true` and `media.hardware-video-decoding-vulkan.direct-export.enabled = true` (appended to the profile `user.js`, `~/.config/zen/gr4aacr8.Default (release)/user.js`). `force-enabled` is the one that matters: without it `about:support` → Decision Log reports `HARDWARE_VIDEO_DECODING_VULKAN` as `FEATURE_FAILURE_VIDEO_DECODING_VULKAN_TEST_FAILED` and the log says `Vulkan FFmpeg decoder disabled`. Whether `direct-export` is also required was **not isolated**.
+- Result (`MOZ_LOG=FFmpegVideo:5`): `Vulkan FFmpeg init successful`, `IsHardwareAccelerated=true` for VP9 and AV1; `nvidia-smi dmon -s u` decoder column 4–7 %; CPU package 57 °C, no new `package_throttle_count` events.
+- **Why the VA-API route was dropped:** with `libva-nvidia-driver` the log shows `Failed to create VA-API device context` while the RDD sandbox is on; it only worked with `MOZ_DISABLE_RDD_SANDBOX=1`, which Mozilla developers advise against (Bugzilla 1743926) — not needed with Vulkan. Intel iHD (`MOZ_DRM_DEVICE=/dev/dri/renderD128`) never started VA-API in Zen and the UHD P630 has no AV1 decode (`vainfo`).
+- Stack facts: NVIDIA driver 620.85.02, FFmpeg 9.1 (`pacman -Q ffmpeg`), Vulkan video decode extensions present on the RTX 5050. If a Zen or driver update brings back `Vulkan FFmpeg decoder disabled`, check `about:support` → Graphics → Decision Log first.
+
 ### Bleeding-Edge Bluetooth Stack Tuning (2026-11-02)
 To guarantee seamless multi-device coexistence without preemption or pairing lockups across Wayland/Hyprland (Noctalia shell), `/etc/bluetooth/main.conf` was tuned and canonized into `/etc/config-backup.conf` (`GOLDEN_FILES` mirrored to NAS):
 - **`MultiProfile = multiple`**: Enables simultaneous Multi-Profile Multiple-Devices (MPMD) configurations, preventing concurrent audio devices (e.g. JBL Flip 6 speaker + JBL Tune 770NC headset + Xbox Wireless Controller) from preempting or resetting each other's A2DP/HFP endpoints.
