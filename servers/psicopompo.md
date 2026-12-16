@@ -17,7 +17,7 @@ pending: [HB-121, HB-139, HB-152, GB-610, HB-161]
 | **CPU** | Intel Xeon E-2246G @ 3.60 GHz — 6C/12T |
 | **GPU** | NVIDIA GeForce RTX 5050 |
 | **RAM** | 46 GB (ZRAM: 46.9 GB zstd compressed RAM) |
-| **PSU** | Dazz ROP 550 W, ATX, 80 Plus Bronze, active PFC, 100–240 V, 2× PCIe connectors (owner-stated 2026-12-13; not readable from software; specs from the [KaBuM listing](https://www.kabum.com.br/produto/196349/fonte-dazz-rop-atx-550w-80-plus-bronze-pfc-ativo), 12 V rail amperage not published). |
+| **PSU** | Dazz ROP 550 W (`63000001` / OEM `DZ-550`), ATX `140×150×86 mm`, 80 Plus Bronze (CLEAResult-registered under Rio Branco/Dazz, 2020-11-24), active PFC, 100–240 V, `+12 V` **41 A / 492 W** (`Imin` 0.6 A), `+3.3 V` / `+5 V` 18 A each (**95 W** combined, group-regulated signature), protections `UVP/OVP/OPP/SCP` (no `OCP`/`OTP` in manual), 2× PCIe 6+2-pin daisy-chained on 1 cable (owner manual verified 2026-12-15; [KaBuM listing](https://www.kabum.com.br/produto/196349/fonte-dazz-rop-atx-550w-80-plus-bronze-pfc-ativo)). |
 | **Power limits** | CPU PL1 80 W / PL2 112 W (read 2026-12-13, `/sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw`); GPU 130 W (`nvidia-smi`, default = max). Idle read 2026-12-13: CPU package ≈ 37 W, GPU ≈ 36 W. No wall-power measurement exists; Prometheus `rapl` collector reports 0 on this host. |
 | **OS Disk** | 465,8 GB NVMe (Kingston NV3, `SNV3S500G`) — `/dev/nvme0n1p2` is `/` (verified 2026-12-04, `lsblk -dno NAME,SIZE,MODEL` + `findmnt /`) |
 | **PCIe Work Disk** | 1,8 TB NVMe (Kingston NV2, `SNV2S2000G`) — `/dev/nvme1n1p5` → `/mnt/NVME_PCI` — Btrfs array |
@@ -214,7 +214,8 @@ ref deletion and the override for agents; verified after: `gh api …/branches` 
 
 ## Maximum Performance & Energy Configuration (2026-10-03)
 
-- **PCIe Maximum Throughput:** Power management locked at maximum throughput (`pcie_aspm=off pci=noaer`), eliminating PCIe state transition latency during CUDA and 3D rendering.
+- **PCIe Maximum Throughput:** Power management locked at maximum throughput (`pcie_aspm=off`), eliminating PCIe state transition latency during CUDA and 3D rendering.
+- **`pci=noaer` removed (2026-12-15):** it had been set alongside `pcie_aspm=off`, but it only silences PCIe Advanced Error Reporting and does nothing for throughput; no recorded reason for it exists. Trigger: a GPU freeze while running GTA through the Vodka launcher (previous boot, 15:39:00) logged `NVRM: intermapRegisterDmaMapping` / `gpu_vaspace.c` assertions, and with AER off a PCIe link fault could be neither confirmed nor ruled out. Source of truth is `KERNEL_CMDLINE[default]` in `/etc/default/limine` (backup `/etc/default/limine.bak-20261215`), applied with `sudo limine-update`; the 3 live entries in `/boot/limine.conf` are clean, old snapshot entries still carry the parameter and age out. Takes effect on the next boot. **Verify after reboot:** `cat /proc/cmdline` must not contain `noaer`, and `sudo dmesg | rg -i aer` shows whether firmware grants the OS AER control. **Rollback:** restore the `.bak-20261215` file and run `sudo limine-update`. Do not re-add `noaer` without recording the AER error it hides.
 - **ACPI Sleep States Disabled:** Hardware quirks in Dell Precision 3630 PCH thermal sensors prompted disabling S3 and S4 states in systemd (`AllowSuspend=no`, `AllowHibernation=no`). Host operates via 8-second fast boots and graceful clean power-offs.
 - **Disk Swap Eliminated:** `/swap/swapfile` purged (+48 GB free space); memory swap handled entirely in RAM via ZRAM.
 
@@ -441,6 +442,14 @@ Sources:
 - `pacman -Qo /usr/bin/noctalia-greeter-apply-appearance` → `noctalia-greeter 1.7.2-1.1`
 - `pkaction --action-id org.noctalia.greeter.sync-appearance --verbose` → `implicit active: auth_admin`, exec path + argv1 annotations
 - upstream `noctalia` and `noctalia-greeter` sources at `main` / `ed365d2` (2026-12-02)
+
+## Antigravity CLI `brain` lives on the HDD (2026-12-15)
+
+Upstream issue [google-antigravity/antigravity-cli#1641](https://github.com/google-antigravity/antigravity-cli/issues/1641): `agy` 1.5.30 rewrites the whole `task-N.log` about once per second while a command prints, so writes grow with the square of the run time. Measured here on 2026-12-15: 1989 task logs (largest 25 MB) under `~/.gemini/antigravity-cli/brain`, on `nvme1` (Kingston SNV3S 500 GB, 11% wear, 39.9 TB written). `agy` has no setting to cap or disable task-log persistence (`agy --help`, `settings.json`).
+
+Mitigation applied: `~/.gemini/antigravity-cli/brain` is now a symlink to `/mnt/HDD_SATA/agent-state/antigravity-cli/brain` (copy verified: 49529 files, 1739780247 bytes on both sides; `agy conversations list` still shows 637 conversations). Proven with a live session on 2026-12-15 20:08: 148 files new or changed on the HDD, 0 in `brain.old-nvme` (the pre-move folder, kept until the owner removes it). `conversations/` (the databases) stays on the NVMe and the live session keeps `-wal` files open there (upstream #1486); the `agy` process wrote 5.9 MB in a 10 s sample, all targets combined.
+
+Rollback: stop `agy`, `rm ~/.gemini/antigravity-cli/brain`, `mv ~/.gemini/antigravity-cli/brain.old-nvme ~/.gemini/antigravity-cli/brain`.
 
 ## Pacman Mirrors & Package Management Policy (2026-10-26)
 
