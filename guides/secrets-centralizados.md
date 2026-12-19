@@ -90,6 +90,7 @@ The second key is real, not just declared: `ssh root@kavure 'ls -l /home/kavure/
 | n8n (Miracena) | `/srv/data/miracena/.env` (kuaray) | ✅ 2026-12-10 | `MIRACENA_N8N_ENCRYPTION_KEY` (verified equal to the live container; `N8N_ENCRYPTION_KEY` is the kavure value) |
 | SearXNG | `/srv/data/searxng/.env` (kavure) | ✅ | `SEARXNG_*` |
 | Monitoring | `/srv/data/monitoring/.env` (kavure) | ✅ | `GRAFANA_ADMIN_PASSWORD` |
+| LG webOS Dev Mode (friend's TV) | read by the renewal call, no `.env` | ✅ 2026-12-18 | `LG_WEBOS_DEVMODE_SESSION_TOKEN` (see [`lg-webos-nuvio-devmode.md`](lg-webos-nuvio-devmode.md)) |
 | **Docker Registry** (psicopompo) | `~/homelab/registry/auth/htpasswd` (bcrypt — derived) | ✅ 2026-09-29 | `REGISTRY_USER`, `REGISTRY_PASSWORD` |
 | Git Push GitHub (config mirror) | `~/.git-credentials` (edu, 0600) | ✅ 2026-09-21 | `GH_PUSH_TOKEN` |
 | **Tailscale — ACL GitOps** | Secrets in `MNEMOCINE-ACL` repo (GitHub Actions) | ✅ 2026-09-29 | `TS_OAUTH_ID`, `TS_AUDIENCE`, `TS_TAILNET` |

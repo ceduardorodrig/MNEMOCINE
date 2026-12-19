@@ -1477,6 +1477,21 @@
       "notes": "OnCalendar=*-*-* 04:50, Persistent=true; runs before the 05:00 config-backup chain; fails red when ybytu is unreachable"
     },
     {
+      "id": "lg-devmode-renew-psicopompo",
+      "host": "psicopompo",
+      "name": "hl-lg-devmode-renew",
+      "type": "systemd-timer",
+      "schedule_cron": "0 12 */3 * *",
+      "tz": "America/Sao_Paulo",
+      "command": "hl-lg-devmode-renew.timer (systemd unit) -> /usr/local/bin/lg-devmode-renew.sh",
+      "purpose": "Renew the LG webOS Developer Mode session of the friend's TV (Nuvio TV) with the token from the sops store (HB-164)",
+      "enabled": true,
+      "notify": "notify-backup-failure@ (OnFailure)",
+      "health_file": null,
+      "doc": "guides/lg-webos-nuvio-devmode.md",
+      "notes": "OnCalendar=*-*-1/3 12:00, Persistent=true, RandomizedDelaySec=10min; fails red when the token is missing or LG answers anything but result=success"
+    },
+    {
       "id": "hl-agent-scratch-psicopompo",
       "host": "psicopompo",
       "name": "hl-agent-scratch",
