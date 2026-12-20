@@ -4,7 +4,9 @@ tags: [homelab, service, zomboid, tutorial]
 
 # Project Zomboid — SSH Operations Runbook
 
-Operational and maintenance procedures for the dedicated **Project Zomboid** server on kavure via SSH. Canonical architecture: [`project-zomboid.md`](project-zomboid.md).
+Operational and maintenance procedures for the dedicated **Project Zomboid (Build 42)** server on kavure via SSH. Canonical architecture: [`project-zomboid.md`](project-zomboid.md).
+
+> **Updated 2026-12-19 (All-in-One Migration):** Routine server operations (Start / Stop / Restart / Save / SteamCMD Updates / Mod Management / Wipes / Backups / Panel Updates) now run **100% through Zomboid Control Panel** (`http://100.124.146.77:3001`). Legacy CLI scripts (`zomboid-{start,stop,restart,status,save,update,ctl}`, `zomboid-playercount`, `hl-zomboid-restart.timer`) were dismantled. Use SSH only for host-level Docker/backup troubleshooting.
 
 ## Access Endpoint
 
@@ -12,105 +14,50 @@ Operational and maintenance procedures for the dedicated **Project Zomboid** ser
 tailscale ssh kavure@kavure
 ```
 
-## Operations Scripts (`/usr/local/bin/zomboid-*`)
+## Host-Level Docker Operations (`/srv/data/zomboid/build/ctx/`)
 
-| Script | Operational Function |
+```bash
+cd /srv/data/zomboid/build/ctx
+docker compose --env-file .env -f docker-compose.yml ps
+docker compose --env-file .env -f docker-compose.yml logs -f --tail 100 panel
+docker stats --no-stream zomboid-panel zomboid-panel-updater
+```
+
+> Do **not** blindly re-run upstream `bootstrap.sh`, which overwrites `docker-compose.yml`. UI updates via `zomboid-panel-updater` preserve `docker-compose.yml` intact.
+
+## Remaining Host Utilities & Systemd Units
+
+| Utility / Unit | Function |
 |---|---|
-| `zomboid-start` | Starts the container daemon (`docker compose up -d`) |
-| `zomboid-stop` | Graceful shutdown (issues RCON `save` followed by `docker compose down`) |
-| `zomboid-restart` | Graceful restart (issues RCON `save`, restarts container, checks Workshop mods) |
-| `zomboid-status` | Displays container state, bound UDP sockets, and resource utilization |
-| `zomboid-save <cmd>` | Transmits raw command over Source RCON protocol (`save`, `broadcast`, etc.) |
-| `zomboid-update` | Upgrades game binary build via SteamCMD after taking a compressed world backup |
-| `zomboid-backup` | Synchronizes local backup archives to the off-box NAS target over NFS |
+| `hl-zomboid-backup.timer` (`05:15 BRT`) | Runs `/usr/local/bin/zomboid-backup` -> NFS mirror of `/srv/data/zomboid/data/backups/` to `psicopompo:/mnt/BACKUP/zomboid-server-kavure/daily/` + stamps `/srv/health/zomboid-backup-last-ok` |
+| `hl-zomboid-health.service` (`:9098`) | Native Rust HTTP status probe for Homepage (see [`zomboid-health.md`](../zomboid-health.md)) |
 
-## Quick Command Reference
+## Live Diagnostics & Log Inspection
 
 ```bash
-tailscale ssh kavure@kavure
-zomboid-status
-zomboid-restart          # Graceful: flushes world state and pulls Steam Workshop updates
-zomboid-stop             # Graceful: saves world prior to container shutdown
-zomboid-start
-zomboid-save save        # Triggers manual world save via RCON
+# PanelBridge Workshop status (live game telemetry & player count)
+cat /srv/data/zomboid/data/mod_storage/zcpb/panelbridge/pzserver/status.json.txt
+
+# Check game server boot & Lua errors
+grep -c "STACK TRACE" /srv/data/zomboid/data/server-console.txt
+grep -iE "SERVER STARTED|PanelBridge|Workshop:" /srv/data/zomboid/data/server-console.txt | tail -n 20
+
+# Network sockets (panel tailnet-only :3001, game UDP 16261-16262)
+ss -lunpt | grep -E '16261|16262|3001|9098'
 ```
 
-## Manual Docker Equivalent
+## Secrets (SOPS)
+
+Retrieve credentials on `psicopompo` without storing plaintext files on disk:
 
 ```bash
-cd /srv/data/zomboid
-docker compose up -d              # Launch daemon
-docker compose down               # Abrupt stop (prefer zomboid-stop)
-docker compose restart pz-server  # Abrupt restart (prefer zomboid-restart)
-docker compose ps                 # Container state
-docker compose logs -f --tail 100 # Live log tail
+/mnt/NVME_PCI/secrets/sops-decrypt.sh ZOMBOID_ADMINPASSWORD
+/mnt/NVME_PCI/secrets/sops-decrypt.sh ZOMBOID_RCONPASSWORD
+/mnt/NVME_PCI/secrets/sops-decrypt.sh ZOMBOID_PANEL_ADMIN_PASSWORD
 ```
-
-> ⚠️ Running `docker compose restart` directly bypasses graceful save handlers (container PID 1 bash does not trap SIGTERM cleanly). Always use `zomboid-restart` or issue `zomboid-save save` first.
-
-## Network Port Validation
-
-```bash
-zomboid-status
-docker ps --filter name=pz-server
-ss -lunpt | grep -E '16261|16262|27015'
-```
-
-| Port | Protocol | Purpose |
-|---|---|---|
-| 16261 | UDP | Primary gameplay connection |
-| 16262 | UDP | Direct client connection |
-| 27015 | TCP | Source RCON management interface |
-
-## Source RCON Commands
-
-```bash
-zomboid-save save                                # Flushes world state to disk
-zomboid-save 'servermsg "[SERVER] Alert text"'   # Displays broadcast banner across top of screen
-zomboid-save "broadcast Chat message"            # Sends standard in-game chat message
-zomboid-save quit                                # Triggers engine exit (Docker restarts container automatically)
-```
-
-> ⚠️ Always enclose messages in double quotes (`servermsg "message text"`). Without quotes, the game engine parses only the first word.
-
-## Workshop Mod Updates
-
-1. Execute `zomboid-restart` — upon initialization, the server checks the Steam Workshop and downloads updated mod archives.
-2. Confirm updates inside the runtime server logs:
-```bash
-grep -iE "workshop|NeedsUpdate|DownloadPending|installed to" \
-  /srv/data/zomboid/data/Logs/*DebugLog-server.txt | tail
-```
-
-## Binary Build Upgrades (SteamCMD)
-
-```bash
-zomboid-update
-```
-
-The script automatically executes a fast compressed backup (`tar` piped to `zstd -3 -T0`), pushes the snapshot to `/mnt/BACKUP/zomboid-server-kavure/archive/pre-update-<date>.tar.zst`, and triggers SteamCMD build verification.
-
-> After a binary build upgrade, re-apply custom ZGC JVM tuning flags inside `ProjectZomboid64.json` before restarting:
-```bash
-python3 -c "import json;p='/srv/data/zomboid/pz-dedicated/ProjectZomboid64.json';d=json.load(open(p));flags=['-XX:+ZUncommit','-XX:ZUncommitDelay=60','-XX:SoftMaxHeapSize=4g'];a=d.setdefault('vmArgs',[]);[a.append(f) for f in flags if f not in a];json.dump(d,open(p,'w'),indent=2)"
-zomboid-restart
-```
-
-## Automated Maintenance Timers
-
-```ini
-# hl-zomboid-restart.timer — 05:00, 11:00, 17:00, 23:00 BRT
-# hl-zomboid-backup.timer  — 05:15 BRT
-```
-
-Host timezone is set to `America/Sao_Paulo`. If active players are connected during a scheduled restart interval, `hl-zomboid-restart.service` defers execution until the subsequent cycle.
-
-## Troubleshooting
-
-- **Client stuck on "Joining Game" screen:** Typically indicates a binary version mismatch (e.g. client on Build 42.20.3 while server runs 42.20.2). Verify `md5sum projectzomboid.jar` between client and server.
-- **Container fails to start:** Inspect `docker logs pz-server --tail 100` and check for file permission issues under `/srv/data/zomboid/pz-dedicated/`.
 
 ## See Also
 - [`project-zomboid.md`](project-zomboid.md) — Dedicated server specification
 - [`zomboid-control-panel.md`](zomboid-control-panel.md) — Web administration console
+- [`season2-blueprint.md`](season2-blueprint.md) — Season 2 gameplay & modpack blueprint
 - [`../../servers/kavure.md`](../../servers/kavure.md) — Hosting server node profile

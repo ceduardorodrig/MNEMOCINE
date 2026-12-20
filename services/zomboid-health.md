@@ -4,9 +4,7 @@ tags: [homelab, service, zomboid, gaming]
 
 # zomboid-health
 
-**Native HTTP endpoint** reporting whether the **Project Zomboid** dedicated server responds on its Source
-RCON port. Provides the **Homepage** dashboard status chip with the *true state of the game server* — not the
-`zomboid-panel` manager's state.
+**Native HTTP endpoint** reporting whether the **Project Zomboid** dedicated server answers Valve `A2S_INFO` queries on UDP `16261`. Provides the **Homepage** dashboard status chip with the *true state of the game server* — not the `zomboid-panel` container's state.
 
 **Server:** kavure  
 **Port:** `100.124.146.77:9098` (HTTP, kavure tailnet IP — re-bound from `0.0.0.0` on 2026-10-13, HB-047)  
@@ -40,11 +38,10 @@ status endpoint + `siteMonitor`), this endpoint is the sibling of [`minecraft-st
 
 ## Probe
 
-A **TCP connect to `127.0.0.1:27015`** (the game's RCON, published on loopback by the `pz-server` container).
-That host port is owned **exclusively** by the game container: it is refused when the game is down and accepted
-once RCON is listening, so the chip cannot report false uptime (nor a false down while the game is up). No secret
-is required. Historical proof that this is the right address: the `zomboid-save` helper issued RCON commands to
-`127.0.0.1` successfully until the game was stopped on **2026-08-26**.
+- **Current (`v2.0.0`, deployed & verified 2026-12-19):** Sends a **Valve `A2S_INFO` UDP query** (`\xff\xff\xff\xffTSource Engine Query\0`) to `127.0.0.1:16261` (overridable via `ZOMBOID_QUERY_ADDR`), completes the standard `0x41` challenge handshake, and verifies a `0x49` info response.
+  - **Why UDP `A2S_INFO` instead of TCP `27015`:** Inside the `zomboid-panel` All-in-One container, publishing `127.0.0.1:27015` via `docker-proxy` accepts TCP handshakes even while PZ is stopped (false-positive `200 up`). UDP is connectionless, so `docker-proxy` cannot synthesize a reply when the JVM is down (`503 down`).
+  - **Why UDP `A2S_INFO` instead of PanelBridge `status.json.txt`:** With `PauseEmpty=true` and `0` players online, PZ pauses Lua ticks and `status.json.txt` goes stale (`panelBridge.js:1722`). Steamworks answers `A2S_INFO` 24/7 while the game server is up and accepting players, with zero secrets required.
+- **Historical (`v1.0.0`, 2026-10-13):** Plain TCP connect to `127.0.0.1:27015` against the legacy standalone `pz-server` (`danixu86`) container.
 
 ## Operation
 

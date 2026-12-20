@@ -6,59 +6,35 @@ tags: [homelab, service, zomboid, tutorial]
 
 Connection and onboarding guide for the **VaiMorreSim** dedicated Project Zomboid server hosted on kavure.
 
-> Tailnet whitelist access enabled — players outside the mesh join directly via the in-game public browser.
+> Tailnet exclusive access (`Public=false`, `Open=true`) — all players connect over Tailscale to `100.124.146.77:16261` (updated 2026-12-19 for Season 2).
 
 ## Connection Parameters
 
 | Parameter | Configuration |
 |---|---|
-| Server Name | `VaiMorreSim` |
+| Server Name | `VaiMorreSim` (`pzserver`) |
 | Tailnet IP | `100.124.146.77` |
 | Port | `16261` (UDP) |
-| Password | Stored in SOPS vault (`ZOMBOID_ADMINPASSWORD`) |
+| Join Password | None (Tailscale-gated; admin credentials rotated in SOPS `ZOMBOID_ADMINPASSWORD`) |
 | Max Players | 15 |
-| Game Branch | Build 42 (**public / stable**) |
-| Active Mods | ~65 Steam Workshop items |
+| Game Branch | Build 42 (`42.23.0`, **public / stable**) |
+| Active Mods | **162 Workshop items / 193 Mod IDs** (curated Season 2 pack + ZCP PanelBridge `3809901056`) |
 
 ## Joining the Server
 
-**Option A — In-Game Browser (No Tailscale Required):**
-1. Launch Project Zomboid → Select **Join**.
-2. Search for `VaiMorreSim` in the public community server list.
-3. Connect and enter the server password (`ZOMBOID_ADMINPASSWORD` in SOPS).
+1. Create a free account at `https://tailscale.com`, install the Tailscale client, and ask the host to share `kavure` to your Tailscale email.
+2. Launch Project Zomboid -> **Options -> Audio** -> enable **VOIP**, select your microphone, and bind **Push-to-Talk** (required for 3D proximity chat and radios).
+3. Select **Join** -> **Enter IP** -> `100.124.146.77` (Port `16261`), accept the Workshop mod download prompt, and pick **`Aleatorio (Knox County)`** on spawn.
 
-**Option B — Direct Tailscale Connection:**
-1. Ensure your client node is authenticated on the Tailscale mesh.
-2. Select **Join** → **Enter IP** → `100.124.146.77` (Port 16261).
-3. Connect and supply credentials.
+> **Maintenance & Mod Updates:** Automated restarts and Workshop mod updates are managed 100% by **Zomboid Control Panel** (1 daily mandatory restart at **05:00 BRT** with a 5-minute warning, plus automatic mod-update restarts that wait up to 60 minutes if players are online or restart immediately when empty).
 
-> When connecting for the first time, accept the prompt to download Workshop mods — the server automatically synchronizes required assets during initial handshake.
+## Web Administration (100% ZCP)
 
-> **Maintenance Notices:** Prior to scheduled maintenance restarts, a **yellow broadcast banner** appears across the top of the display (`[SERVER] ...`) with ~20 seconds advance notice. The server takes ~1 minute to flush saves and apply Workshop mod updates. Automated restarts occur at 05:00, 11:00, 17:00, and 23:00 BRT (automatically deferred if players are active).
-
-## Mobile Remote Management (Mod Updates & Restarts)
-
-To trigger a remote save and restart from a mobile device:
-1. Ensure mobile phone is connected to **Tailscale** → navigate to `http://kavure.chimaera-heptatonic.ts.net:3001`.
-2. Authenticate to **Zomboid Control Panel**.
-3. Under the **Console** tab, issue `save` to flush active world state to disk.
-4. Issue `quit` ~5 seconds later.
-5. The container terminates cleanly and Docker restarts it automatically (`restart: unless-stopped`), checking for Steam Workshop updates upon boot.
-
-*(Alternative via mobile SSH terminal: `tailscale ssh kavure@kavure` → `zomboid-restart`).*
-
-## Workshop Mods & Collections
-
-- Active mod definitions are cataloged in **Zomboid Control Panel** (Mods tab) — see [`zomboid-control-panel.md`](zomboid-control-panel.md).
-- Automated updates trigger during restart cycles 4 times daily (05:00, 11:00, 17:00, 23:00 BRT).
-
-## Administrator Access
-
-- **Web Dashboard:** `http://kavure.chimaera-heptatonic.ts.net:3001` (RCON terminal, live map, player tracking, backups, event scheduler).
-- **SSH Automation:** [`ssh-runbook.md`](ssh-runbook.md) (lifecycle CLI scripts).
+- **Web Dashboard:** `http://100.124.146.77:3001` or `http://kavure.chimaera-heptatonic.ts.net:3001` (Start/Stop/Restart, SteamCMD updates, Mod Manager, live map, backups, RCON console, scheduler, and UI self-updater).
+- **First Admin Login (Living Hordes):** On the first in-game admin login after a fresh wipe, configure the **Living Hordes** (`ZombieMigration`) initial setup prompt to initialize map-wide horde migration.
 - **Admin Roles:** Permissions persist inside `players.db`.
 
 ## See Also
-- [`project-zomboid.md`](project-zomboid.md) — Dedicated server container architecture
-- [`ssh-runbook.md`](ssh-runbook.md) — Operational SSH runbook
+- [`season2-blueprint.md`](season2-blueprint.md) — Season 2 gameplay settings & modpack curation
+- [`project-zomboid.md`](project-zomboid.md) — Dedicated server architecture
 - [`zomboid-control-panel.md`](zomboid-control-panel.md) — Web administration console

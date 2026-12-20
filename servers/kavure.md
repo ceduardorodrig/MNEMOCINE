@@ -30,7 +30,7 @@ pending: []
 - **Docker Swarm Manager (`role=core`):** Orchestrates the `sae-core` stack (PostgreSQL/pgvector, Valkey, API `:9090`, Umami DB, and the backup daemon on `:9092`). Verified 2026-12-04: `docker service ls` lists exactly these five services — `Asciline` is no longer part of the stack.
 - **Sumænimá Edge Standby:** Configured as backup failover node (`edge_backup=true`) hosting dormant standby replicas of `proxy`, `tunnel`, and `umami`.
 - **Game Server Host:** Dedicated containerized game environments:
-  - **Project Zomboid:** `zomboid-panel` (`ghcr.io/fpsacha/zomboid-panel`, tailnet `:3001`); the `danixu86/project-zomboid-dedicated-server` container documented here is absent from `docker ps -a` (verified 2026-12-04);
+  - **Project Zomboid:** `zomboid-panel` All-in-One (`v2026.12.4`, tailnet `:3001`, gameplay `16261-16262/udp`) + internal `zomboid-panel-updater` running Build `42.23.0` (`VaiMorreSim`, migrated from `danixu86` + CLI wrappers on 2026-12-19; verified 2026-12-19);
   - **Minecraft Dominium:** Crafty Controller running Fabric Loader on Minecraft 1.21.1;
   - **Valheim:** Dedicated container server (`mbround18/valheim:3`).
 - **Homelab Automation (n8n, reactivated 2026-10-09):** Standalone n8n + `n8n-postgres` (`:5678`) for homelab workflows — **distinct** from the Miracena n8n on kuaray (not part of that stack). Its daily `pg_dump` writes to the NAS (see backups).

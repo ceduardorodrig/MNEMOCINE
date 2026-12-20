@@ -100,7 +100,7 @@ Dedicated services node and **Swarm manager** (`sae-core` + `sae-edge` standby).
 | comet | Usenet/torrent indexer addon | container | `100.124.146.77:8000` | metadata/indexing for streaming | aiostreams / Stremio | edu |
 | n8n | Homelab workflow automation engine | container | `100.124.146.77:5678` | self-hosted automation (distinct from Miracena n8n) | owner workflows | edu |
 | n8n-postgres | PostgreSQL for Homelab n8n | container | internal `5432` | n8n state | n8n | edu |
-| zomboid-panel | Project Zomboid web admin (RCON-only manager; the game runs in the separate `pz-server` container) | container | `100.124.146.77:3001` | manage the PZ dedicated server | owner / players | edu |
+| zomboid-panel | Project Zomboid All-in-One (`zomboid-panel-allinone:latest` + `zomboid-panel-updater` sidecar — runs both ZCP Web UI and PZ Build 42 server; replaced legacy `pz-server` split on 2026-12-19) | container | `100.124.146.77:3001`, `0.0.0.0:16261-16262/udp` (RCON `27015` internal) | run and manage the PZ dedicated server 100% from Web UI | owner / players | edu |
 | crafty-controller | Crafty Controller 4 (Minecraft manager; runs Dominium Fabric) | container | `100.124.146.77:8444`, `0.0.0.0:25565`, `24454/udp` | Minecraft server management | Minecraft players | edu |
 | valheim-server | Valheim dedicated server | container | `0.0.0.0:2456-2458/udp` | multiplayer Valheim | players | edu |
 | homeassistant | Home automation hub (host net) | container | `0.0.0.0:8123` | IoT orchestration + mDNS/SSDP discovery | owner automations | edu |
@@ -129,7 +129,7 @@ Dedicated services node and **Swarm manager** (`sae-core` + `sae-edge` standby).
 | unbound | Native recursive DNSSEC resolver | native (systemd) | `127.0.0.1` + `100.124.146.77:5053` | upstream resolver for Pi-hole + AdGuard | pihole (kavure); adguardhome (ybytu) | edu |
 | hl-unbound-status | Rust HTTP health endpoint for the Unbound tile | native (systemd) | `0.0.0.0:9097` | lets Homepage show native-unbound health | Homepage "Unbound" tile | edu |
 | hl-minecraft-status | Rust Minecraft SLP status probe | native (systemd) | `0.0.0.0:9095` | true in-game availability for the Minecraft tile | Homepage "Minecraft Server" tile | edu |
-| hl-zomboid-health | Rust Project Zomboid status probe (game RCON `27015`) | native (systemd) | `0.0.0.0:9098` | true game availability for the Zomboid tile | Homepage "Project Zomboid" tile | edu |
+| hl-zomboid-health | Rust Project Zomboid status probe (Valve `A2S_INFO` UDP `127.0.0.1:16261`, `v2.0.0` verified 2026-12-19) | native (systemd) | `100.124.146.77:9098` | true game availability for the Zomboid tile | Homepage "Project Zomboid" tile | edu |
 | hl-wol-relay | Wake-on-LAN relay (wakes psicopompo) | native (systemd) | `127.0.0.1:9096` + `tailscale serve` | remote power-on of the peer | Homepage WoL / ybytu dispatcher | edu |
 | hl-nic-power-tuning | Disables NIC power saving (EEE off) at boot | native (systemd oneshot) | — | LAN stability mitigation (2026-10-10) — Realtek `enp1s0` (`ethtool --set-eee enp1s0 eee off`) | kavure LAN/tailnet links | edu |
 | scryfall-mirror | Scryfall bulk-data + art cache — **not a daemon**: the export lives on **psicopompo** (`/mnt/SSD_SATA/scryfall-mirror`); kavure only mounts it and drives the daily sync | `nfs mount` (+ `hl-scryfall-*` timers) | — (NFSv4 mount of psicopompo) | feeds Arandu TCG data offline | Arandu / arandu-sync | edu |
