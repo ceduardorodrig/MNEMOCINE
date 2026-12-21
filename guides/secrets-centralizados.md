@@ -117,7 +117,7 @@ Credentials in structured configurations (XML, JSON, YAML) are backed up inside 
 > **Why rclone stores `refresh_token` instead of full `token`:** The `token` block contains transient access tokens refreshed every 60 minutes. The durable credential is the `refresh_token`. The restore script builds a minimal configuration, prompting rclone to acquire a new access token on first connection.
 
 **Non-Secret Invariants (Verified 2026-08-28):**
-- **slskd.yml** (kuaray) — Empty file (0 bytes), no credentials.
+- **slskd.yml** (kuaray) — **Not empty (corrected 2026-12-20):** `/home/kuaray/docker/slskd/slskd.yml` is 361 bytes, mode `0600`, and holds the Soulseek account and the web API key for Soularr (`ls -l` on kuaray). The 0-byte file is `slskd.db`. Its values are not in the sops store (not verified whether they should be).
 - **soularr/config.ini** (kuaray) — Non-existent (`compose.yml` only).
 - **Uptime Kuma / AdGuard** (ybytu) — Passwords stored as irreversible bcrypt/sha hashes in databases/configs; recovered via password resets if needed.
 

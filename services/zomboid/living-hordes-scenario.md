@@ -41,18 +41,22 @@ Line 1 (`presets`, `len = 10950`, `loop = false`, `fade = 10` days, `120` calend
 - **Unchanged group rules year-round:** `Transmission = 2` (Saliva Only), `Strength = 2` (Normal), `Mortality = 5` (2–3 days).
 - Note: `SprinterPercentage` only takes effect when `Speed = 4` (Random); setting `Speed = 3` in Winter intentionally freezes sprinters out during cold months.
 
-## 3. Secret Event Lines (Lines 2–4)
+## 3. Secret Event Lines (Lines 2–3 + On-Demand Blackout Wave)
 
 | Line | Name | Type & Loop | Trigger / Schedule | Behavior |
 |---|---|---|---|---|
-| **Line 2** | **Êxodo do Apagão** | `wave`, one-shot (`len = 365`, `loop = false`) | Day `185 ± 3` (`182–188`), condition `power` OFF | Fires once right after `ElecShutModifier = 180`: `450` zombies enter across random borders over `10` days |
-| **Line 3** | **Pulso de Knox** | `random`, `loop = true` (`len = 45` days) | Day `22 ± 12` (`10–34` per cycle) | Randomly selects `wave`, `rally` (top-5 player POIs), or `deserted` town with random size & duration |
-| **Line 4** | **Eco de Sangue** | `mega`, `loop = true` (`len = 30` days) | Day `25 ± 4`, condition `kills >= 800` in cycle | If the server kills `>= 800` zombies within the 30-day cycle, spawns a `700`-zombie mega-horde (`14` days) routing between the top-5 visited POIs |
+| **Line 2** | **Pulso de Knox** | `random`, `loop = true` (`len = 45` days) | Day `22 ± 12` (`10–34` per cycle) | Randomly selects `wave`, `rally` (top-5 player POIs), or `deserted` town with random size & duration |
+| **Line 3** | **Eco de Sangue** | `mega`, `loop = true` (`len = 30` days) | Day `25 ± 4`, condition `kills >= 800` in cycle | If the server kills `>= 800` zombies within the 30-day cycle, spawns a `700`-zombie mega-horde (`14` days) routing between the top-5 visited POIs |
+| **Staged (On-Demand)** | **Êxodo do Apagão** | `wave`, one-shot (`len = 365`, `loop = false`) | Injected on manual blackout day (`day = <current_day>`, `fz = 2`, `len = 10`, `size = 450`, `edge = r`, `?power~eq~1`) | Parked until admin manually triggers power shutoff (`ElecShutModifier`); fires `450` border zombies over `10` days right as lights go out |
 
-## 4. Admin Operations: Monitoring, Tweaking & Rollback
+## 4. Admin Operations: Monitoring, Tweaking, Manual Blackout & Rollback
 
 - **Inspect live progress in-game (admin only):** `Esc > Living Hordes > Scenario` shows current day, active era/season, and active events (hidden from non-admins because `ScenarioVisible = false`).
 - **Inspect in server logs:** `ssh kavure 'grep "\[Scenario\]" /srv/data/zomboid/data/server-console.txt | tail -n 20'`.
+- **Manual Staged Water & Power Shutoff (verified 2026-12-21):**
+  - `pzserver_SandboxVars.lua` is parked at `WaterShut = 9`, `ElecShut = 9` (`Disabled`) and `WaterShutModifier = 3650`, `ElecShutModifier = 3650` (10 in-game years = `5,475` active hours; dedicated MP has no `map_sand.bin` overriding it).
+  - **Phase A (Power Cut):** Read current world day `X` from `[Scenario] jour X`, set `ElecShutModifier = X + 2` (or `X`), and append `;L=w,365,0,0,g,<X+2>:1:10:450:r?power~eq~1` to `Scenario` (activates via `retouch()` on the 05:00 BRT restart).
+  - **Phase B (Water Cut, 5–7 real days later):** Read current world day `Y` and set `WaterShutModifier = Y + 2` (or `Y`).
 - **Tweak without wiping:** Edit the scenario string in `pzserver_SandboxVars.lua` (or in-game `Esc > Living Hordes > Scenario`). Living Hordes automatically invokes `retouch()` (`ZM_Scenario.lua:747`), preserving the current world day and keeping in-flight events running while applying the updated curve.
 - **Disable cleanly without wiping:** Set `Scenario = ""` in `pzserver_SandboxVars.lua` (or clear it in-game); the mod clears `ModData("ZombieMigrationScenario")` and keeps current settings in place.
 - **Important retouch rule:** Always replace the `Scenario` string directly (never save `Scenario = ""` in between), otherwise `ModData("ZombieMigrationScenario")` resets `origin` to Day 0.

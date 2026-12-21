@@ -1,6 +1,5 @@
 ---
 tags: [homelab, network, docker, tutorial]
-pending: [HB-059]
 ---
 
 # UFW LAN Runbook — Enforcing Tailnet-Only on the Host Layer
@@ -191,6 +190,7 @@ sudo ufw allow from 172.16.0.0/12 to any port 9100 proto tcp comment 'container-
   kuaray was not probed that day. A "close" variant would need a `NEW` drop for
   `-s 172.16.0.0/12 -d 192.168.3.0/24` placed **before** that `RETURN`, after listing the containers
   that legitimately reach LAN addresses (including a LAN DNS upstream); not applied, not tested.
+- **Decision 2026-12-20 (owner): keep container → LAN egress open (HB-059 closed).** Asked to follow the standing pattern, the owner kept the recommendation of `governance/owner-sitting-20261206.md:44`: closing it breaks download egress for the media chain, and the router UI sits behind the LAN already trusted; the standing rule is to block only the irreversible (2026-11-29). Measured the same day on kuaray: the hole covers the whole default bridge `docker0` (172.17.0.0/16), because `-A DOCKER-USER -s 172.16.0.0/12 -j RETURN` fires before the `-d 192.168.0.0/16` deny; `docker exec lidarr wget http://192.168.3.1/` reached the router. Reopen with `Recurrence: HB-059` if a container ever needs to be fenced; the candidate rule set (scoped to `-s 172.17.0.0/16`, DNS to `192.168.3.1` allowed first, rollback = restore `/etc/ufw/after.rules.bak-*` and `ufw reload`) is in the archived row.
 - **Why not move the `*arr` to a user-defined network and use service names?** That is the
   Docker-idiomatic pattern for *container↔container*, and it would also dodge the `! -i docker0`
   guard — but it **cannot** fix a `network_mode: host` service (there is no container name to

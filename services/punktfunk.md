@@ -25,6 +25,7 @@ Low-latency remote gaming and desktop streaming suite — host daemon + native c
 | Port | Protocol | Function |
 |---|---|---|
 | 9777 | UDP | punktfunk/1 QUIC (native control & streaming) |
+| 9778:9794 | UDP | Browser streaming (9778) and seats: door redirects 9779-9782 / 9787-9790, seat browser streaming 9783-9786 / 9791-9794 (per `/etc/ufw/applications.d/punktfunk`) |
 | 5353 | UDP | mDNS host discovery |
 | 47990 | TCP | Management API (HTTPS, mTLS/bearer auth) |
 | 47992 | TCP | Web console (HTTPS, authentication-gated) |
@@ -52,6 +53,16 @@ Low-latency remote gaming and desktop streaming suite — host daemon + native c
 sudo ufw allow punktfunk-native   # UDP 9777, 5353, TCP 47990
 sudo ufw allow punktfunk-web      # TCP 47992, 47993
 ```
+
+**Verified 2026-12-20:** ufw stores a profile's port range at the time the rule is created. The live rules on psicopompo covered `9778:9782/udp` only (LAN `192.168.3.0/24` and `tailscale0`), while the installed profile (`punktfunk-host` 0.49.0) opens `9778:9794/udp`, so seat ports 9783-9794 were closed (`sudo ufw status`, no `UFW BLOCK` in the last 24h on those ports). Added two explicit rules, `9783:9794/udp` from `192.168.3.0/24` and on `tailscale0`, with comments `punktfunk seats + browser streaming 9783-9794`. Rollback: `/etc/ufw/user.rules` and `user6.rules` copied to `/mnt/NVME_PCI/agent-scratch/punktfunk-ufw/` before the change (expires after 7 days); or `sudo ufw status numbered` then `sudo ufw delete <n>` for the two rules. After a `punktfunk-host` upgrade that changes the profile again, re-run `sudo ufw allow punktfunk-native` or add the new range by hand.
+
+## Clients and direction of connection
+
+- **Linux client on psicopompo:** `punktfunk-client` 0.49.0 installed 2026-12-20 (`pacman -Q punktfunk-client`). The host packages were already installed (host, web, scripting, seats, gamescope, bun, icons).
+- **Anna's PC (`morfosear`, `100.71.31.1`, untagged member device) can connect to psicopompo, but psicopompo cannot connect to it.** Measured 2026-12-20: `tailscale ping` answers, TCP 47990/47992/47993 time out on the tailnet address (silent drop, no RST). This is the expected result of the tailnet policy, not a fault: psicopompo is `tag:server`, so it no longer matches `autogroup:member`, and `acl-v6/policy-v6.hujson` grants `tag:server` -> `autogroup:member` only `tcp:9096` and `tcp:1716`/`udp:1716` (lines 470-516), while members -> servers include `tcp:47992` and `udp:9777` (lines 135-136). **Not verified against the live tailnet policy** (the file is the v6 proposal, see [`../network/acl-consolidated.md`](../network/acl-consolidated.md)).
+- **Decision (owner, 2026-12-20):** leave it as is; reaching Anna's PC from psicopompo is not needed. If it ever is, the change is a narrow grant in `MNEMOCINE-ACL` (psicopompo -> her device, Punktfunk ports only) plus `punktfunk-host` running on her PC.
+- **Not an ACL effect, only an artifact of the debug session:** while `morfosear` sat on the home LAN `192.168.3.0/24`, LAN connections also failed because its Tailscale table 52 routed `192.168.3.0/24` into `tailscale0` (`accept-routes`), so replies left by the wrong interface. It disappears on her normal network.
+- **Her host side, for the record:** `punktfunk-host` was `disabled` (no autostart) with `Linger=no`, and it was started manually at 21:01 on 2026-12-20; ufw there already allowed the Punktfunk profiles.
 
 ## Maintenance
 

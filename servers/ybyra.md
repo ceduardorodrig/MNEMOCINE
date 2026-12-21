@@ -1,5 +1,6 @@
 ---
 tags: [homelab, server, ybyra, docker, monitoring, tailscale]
+pending: [HB-166]
 ---
 
 # ybyra

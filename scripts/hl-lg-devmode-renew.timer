@@ -1,0 +1,11 @@
+[Unit]
+Description=Homelab: renew the LG webOS Developer Mode session every 3 days
+
+[Timer]
+OnCalendar=*-*-1/3 12:00:00
+Persistent=true
+RandomizedDelaySec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

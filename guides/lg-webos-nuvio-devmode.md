@@ -1,5 +1,6 @@
 ---
 tags: [homelab, automation, sops]
+pending: [HB-165]
 ---
 
 # LG webOS Developer Mode + Nuvio TV (friend's TV)

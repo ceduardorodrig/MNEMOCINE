@@ -253,3 +253,7 @@ The disk half is `ssh root@kuaray 'lsblk -o NAME,MOUNTPOINT | rg sdb'` → `sdb`
 - [`../network/kuaray-decoupling-plan.md`](../network/kuaray-decoupling-plan.md) §3 H2 → the mirror is retired by decision of 2026-10-30
 - [`../backups/strategy.md`](../backups/strategy.md) → `/mnt/BACKUP` is the canonical target; kuaray's disk is not a backup destination
 - [`fleet-verification-20261205.md`](fleet-verification-20261205.md) D1 → the finding that started this; GB-706 in [`../../governance/backlog.md`](../../governance/backlog.md) → the missing rule
+
+## Reactivation 2026-12-20
+
+Owner decision: the music stack stopped in step 4 is back. `docker compose -f /home/kuaray/homelab/{lidarr,slskd,transmission}/compose.yml up -d` on kuaray; 15 s later all three reported `Up (healthy)` next to the still-running `prowlarr`, with 3.1 GiB of memory available. The binds already point at `/srv/media` (step 2), so nothing else changed. **Soularr stays stopped** until HB-059 (container to LAN egress) is resolved, because it is the one that reached `192.168.3.1:80`.

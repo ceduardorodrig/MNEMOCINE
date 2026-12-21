@@ -1,5 +1,6 @@
 ---
 tags: [homelab, service, soularr, slskd, lidarr, media, download, kuaray]
+pending: [HB-167]
 ---
 
 # Soularr + Slskd
@@ -80,3 +81,9 @@ POST /api/v1/command
 - [`lidarr.md`](lidarr.md) — Main music library manager
 - [`navidrome.md`](navidrome.md) — Personal audio streaming service
 - [`../network/nfs.md`](../network/nfs.md) — Shared storage exports
+
+## Reactivation check 2026-12-20
+
+`slskd` was started again with Lidarr and Transmission after the 2026-12-06 stop (Soularr stays stopped, HB-059). Measured the same day on kuaray: web UI `200`, logged in to the Soulseek server as the configured account, but `docker logs slskd` shows `Disconnected from the Soulseek server: ... Connection reset by peer` followed by an immediate re-login, 29 times in about an hour (6 times in the 13 minutes of the 2026-12-06 run), so the flapping predates this restart. Cause not verified (HB-167): the drops follow a cycle of about 5 min 20 s, then again 30 to 60 s later; four post-login statistics calls timed out after 5 s; listen port 50300 is not published (compose publishes only 5030). A second client on the same account is the first thing to rule out. Lidarr sees 60 entries in `/data/media/music`, and the Lidarr and Transmission download folders accept writes.
+
+**Soularr, same day:** started again after the owner kept container to LAN egress open (HB-059 closed, `guides/ufw-lan-runbook.md`). Its log file `/home/kuaray/docker/soularr/config/soularr.log` and `failed_imports.json` were owned by root, so the container (uid 1000) died on `PermissionError` when opening the log; both were `chown 1000:1000` (rollback: `chown root:root`), and after a restart it logs normally and is `Up (healthy)`.

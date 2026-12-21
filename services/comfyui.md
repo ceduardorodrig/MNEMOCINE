@@ -14,6 +14,8 @@ GPU only through [`hl-infer`](hl-infer.md) (ADR-020, no CPU fallback).
 official one; cited in the compose header), running upstream ComfyUI 0.39.0 / torch 2.14.1+cu130
 **Firewall:** `ufw allow in on tailscale0 to any port 8188 proto tcp comment 'ComfyUI via Tailnet'`
 
+> **State 2026-12-20:** stopped on purpose by the owner (on demand). Last exit: `Exited (255)` at 2026-12-15 18:43 UTC, a host power-off by the power key (`journalctl -b -3`, 15:42:37 -03) that force-killed the container; it did not restart on later boots and why is not verified. Start it with the command in the lease recipe below when a generation is needed. While a Windows game holds ~4.7 GiB of the 8 GiB GPU (as `unmanaged`, seen 2026-12-20) an SDXL lease (6 GiB) would queue instead of being admitted.
+
 ## GPU policy (the important part)
 
 It is a **registered consumer** ([`network/gpu-consumers.txt`](../network/gpu-consumers.txt)).
