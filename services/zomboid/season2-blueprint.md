@@ -5,7 +5,7 @@ tags: [homelab, service, zomboid, zomboid-panel, gaming, checklist]
 # Project Zomboid — Season 2 Living Blueprint (Build 42 MP)
 
 > [!summary] Executive Summary
-> Deployed blueprint for **Season 2** of the **Project Zomboid Build 42.23.0 Multiplayer** server (`VaiMorreSim` / `pzserver`) on `kavure`, running inside **Zomboid Control Panel All-in-One (`v2026.12.4`)** with **162 Workshop items / 193 Mod IDs**, verified live and running on 2026-12-19 (`0` Lua stack traces, RCON + Workshop PanelBridge `3809901056` online).
+> Deployed blueprint for **Season 2** of the **Project Zomboid Build 42.23.0 Multiplayer** server (`VaiMorreSim` / `pzserver`) on `kavure`, running inside **Zomboid Control Panel All-in-One (`v2026.12.4`)** with **164 Workshop items** (added `TooltipLib` `3694097672` + `Timber! - Working Chainsaw` `3810638546` / `batman_TimberChainsaw` on 2026-12-21), verified live and running (`0` Lua stack traces, RCON + Workshop PanelBridge `3809901056` online).
 
 ## 1. Infrastructure & Operations (ZCP All-in-One on `kavure`)
 
@@ -53,10 +53,10 @@ Comparison across the legacy `kavure` save, Christiano's `Apocalypse 5x.cfg` pre
 | **MP Sleep (`SleepAllowed` / `SleepNeeded`)** | `true` / `false` | (in `.ini`) | **Deployed:** `SleepAllowed=true`, `SleepNeeded=true`, `FastForwardMultiplier=5.0` + **True Sleep (`3781533687`)** |
 | **Day Length (`DayLength`)** | `7` (4 hours) | `4` (1h 30m — B42 default) | **Deployed: `4`** (1h 30m) |
 | **Water & Power Shutoff** | Disabled (`9`) | `14` in-game days | **Deployed (Manual Hold, 2026-12-21):** `PauseEmpty=true`, `WaterShut=9`, `ElecShut=9`, `WaterShutModifier=3650`, `ElecShutModifier=3650` (10 in-game yrs = never auto-cuts; staged manual blackout runbook in [`living-hordes-scenario.md`](living-hordes-scenario.md)) |
-| **Hordes & Zombie Respawn** | Respawn off (`0`) | Respawn off (`0`) | **Deployed:** Respawn off (`0`) + **[B42] Living Hordes (`3691686404` / `ZombieMigration`)** + secret 30-year scenario [`living-hordes-scenario.md`](living-hordes-scenario.md) (`ScenarioVisible=false`) |
+| **Hordes & Zombie Respawn** | Respawn off (`0`) | Respawn off (`0`) | **Deployed (Tuned 2026-12-22):** Respawn off (`0`) + **[B42] Living Hordes (`3691686404` / `ZombieMigration`)** + secret 30-year scenario [`living-hordes-scenario.md`](living-hordes-scenario.md) (`ScenarioVisible=false`); tuned to `ZombieDensity=85`, `ResidentEntry=0`, `ResidentFloorMoves=0`, `CategoryWeightCommercial=0.4` |
 | **Proximity Chat + Radio** | `VoiceMaxDistance=300` | (in `.ini`) | **Deployed:** `VoiceEnable=true`, `Voice3D=true`, **`VoiceMinDistance=20.0`**, **`VoiceMaxDistance=100.0`** |
 | **Blind Spawn + Coordinate Meetup** | `Spawn Selector` + `MapRemotePlayerVisibility=1` | `AllowMiniMap=false`, `MapAllKnown=false` | **Deployed:** `MapRemotePlayerVisibility=1`, `AllowMiniMap=false`, `MapAllKnown=false` + custom `Aleatorio (Knox County)` (**`500` outdoor `ParkingStall`/`Nav` spawn points across 13 B42 regions**: 30% Easy [150: Echo Creek, Rosewood, Fallas Lake], 40% Medium [200: Riverside, Muldraugh, Ekron, Dixie], 25% Hard [125: Brandenburg, Irvington, West Point, March Ridge], 5% Wildcard [25: Valley Station, Louisville Outskirts]; 14 OP bases/traps excluded; `0` houses blocked from safehouses) |
-| **Loot / Starter Kit / Free Points** | Loot `1.0`, `StarterKit=false`, `+10` pts | B42 default (`0.6`-`0.8`, guns `1.2`), `StarterKit=false`, `0` pts | **Deployed:** `Apocalypse 5x.cfg` B42 loot + `StarterKit=false` |
+| **Loot / Starter Kit / Free Points** | Loot `1.0`, `StarterKit=false`, `+10` pts | B42 default (`0.6`-`0.8`, guns `1.2`), `StarterKit=false`, `0` pts | **Deployed (`2026-12-21`):** B42 loot (`0.6` Rare, `FoodLootNew=0.8`, `OtherLootNew=0.8`, `KeyLootNew=0.4`) tuned to **`RangedWeaponLootNew=0.8` + `AmmoLootNew=0.8`** (`StarterKit=false`, takes effect on next restart) |
 | **Skill Recovery Journal** | *Burd's Survival Journals* | *Skill Recovery Journal* (`100%`, passives `0`) | **Deployed:** `Skill Recovery Journal` (`2503622437`, `RecoveryPercentage=100`, `RecoverPassiveSkills=0`, `RecoverRecipes=true`) |
 | **Optional First Person (`ZombieBuddy`)** | Not configured | Not configured | **Deployed:** `DoLuaChecksum=false` + `AntiCheatChecksum=4` (optional client-side install; not required for others) |
 
