@@ -95,6 +95,7 @@ In-game (admin only), read exact `PopAtual / Cap`, `st.kills` (total kills since
 |---|---|---|---|---|---|
 | `2026-12-19` | Day `0` (Summer Y1, Jul 9) | `2` (`edu`, `zepp`) | `275,613` / `424,020` (`65%`) | `0` *(scenario starts at 05:00 BRT boot)* | Baseline launch of `Ciclo de Knox 30 Anos` (`ScenarioVisible = false`) |
 | `2026-12-22` | ~Day `10.24+` (Summer Y1) | `1` (`chris`) | — | — | Anti-store-spawner tuning (`11,848` bytes, all 28 sets + SandboxVars + RCON `reloadoptions`): `ZombieDensity=85`, `ResidentEntry=0`, `ResidentFloorMoves=0`, `CategoryWeightCommercial=0.4` |
+| `2026-12-24` | Day `33.79` (Summer Y1) | `2` (`Oxelytrum`, `Kinzim`) | `260,944` / `424,020` (`61.5%`) | `3,122` *(~92 kills/in-game day)* | Within Year 1 Summer target (`K < 0.5 × R` once Autumn `0.08` border arrivals begin at Day 53) |
 
 ## References
 
