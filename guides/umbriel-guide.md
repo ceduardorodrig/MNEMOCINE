@@ -19,6 +19,10 @@ Active config lives at `/home/edu/.config/umbriel/config.toml` (hot-reloads on s
 | User portal config | `~/.config/xdg-desktop-portal/umbriel-portals.conf` | Isolates `default=umbriel;gtk` without touching Hyprland |
 | Noctalia unit | `~/.config/systemd/user/noctalia.service` | Starts Noctalia via `umbriel-session.target` (`Restart=on-failure`) |
 | VRAM booster | `~/.config/systemd/user/umbriel-vram-booster.service.d/override.conf` | `dmem.low` VRAM boost scoped to `UMBRIEL_SOCKET` |
+| File manager | `luciole` `1.3.0-1.1` (`cachyos-extra-v3`) | Default `inode/directory` (`dev.noctalia.luciole.desktop`), Noctalia `luciole` template |
+| Session tracker | `~/.config/systemd/user/umbriel-session-track.service` | `session-track --compositor umbriel` (`UMBRIEL_SOCKET`, `saved-session.json`) |
+| Session restore | `~/.config/systemd/user/umbriel-session-restore.service` | `session-track --compositor umbriel --restore` (`session-restore.toml`, `umbriel msg spawn`) |
+| Hyprland tracker guard | `~/.config/systemd/user/hl-hypr-session-track.service.d/override.conf` | Isolates `hl-hypr-session-track.service` to `HYPRLAND_INSTANCE_SIGNATURE` |
 
 ## Mouse, Focus, and Cursor
 
@@ -47,7 +51,7 @@ Pointer acceleration disabled (`accel_profile = "flat"`), focus-follows-mouse en
 | Binding | Action | Description |
 |---|---|---|
 | `Super + Return` | `spawn kitty` | Open terminal |
-| `Super + E` | `spawn nautilus` | Open file manager |
+| `Super + E` | `spawn luciole` | Open file manager |
 | `Super + C` / `XF86Calculator` | `spawn gnome-calculator` | Open calculator |
 | `Super + G` / `Super + Ctrl + G` | `noctalia msg screenshot-region` / `fullscreen` | Region / fullscreen screenshot |
 | `Super + Shift + W` | `noctalia msg panel-toggle wallpaper` | Wallpaper selector |
@@ -97,6 +101,16 @@ Pointer acceleration disabled (`accel_profile = "flat"`), focus-follows-mouse en
 | `Super + S` or `Super + Ctrl + Space` | `scratchpad-toggle` | Toggle scratchpad |
 | `Super + Shift + Space` | `window-restore-from-scratchpad` | Restore window from scratchpad |
 
+## File Manager
+
+`luciole` (`cachyos-extra-v3`) replaces `nautilus` on `Super + E` (`"Mod+E" = { action = "spawn luciole", repeat = false }`), is registered as the `xdg-mime` default for `inode/directory` (`dev.noctalia.luciole.desktop`), and receives Noctalia palette updates via the builtin `luciole` template (`theme.templates.builtin_ids` in `~/.config/noctalia/export/merged-config.toml`).
+
+## Session Save and Restore
+
+Umbriel session state is tracked continuously by `umbriel-session-track.service` (`/usr/local/bin/session-track --compositor umbriel`, `ConditionEnvironment=UMBRIEL_SOCKET`, ordered `After=umbriel-session-restore.service`). At login, `umbriel-session-restore.service` (`Type=oneshot`, `--compositor umbriel --restore`) replays saved windows from `session-restore.toml` with `match.at_startup = true` and `umbriel msg spawn`.
+
+To prevent cross-compositor interference, `hl-hypr-session-track.service` carries a drop-in at `~/.config/systemd/user/hl-hypr-session-track.service.d/override.conf` setting `ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE`.
+
 ## Sources
 
 - `https://docs.noctalia.dev/umbriel/keybinds/`
@@ -104,3 +118,6 @@ Pointer acceleration disabled (`accel_profile = "flat"`), focus-follows-mouse en
 - `https://docs.noctalia.dev/umbriel/input/`
 - `https://docs.noctalia.dev/umbriel/pointer-and-focus/`
 - `~/.config/umbriel/config.toml`
+- `~/.config/systemd/user/umbriel-session-track.service`
+- `~/.config/systemd/user/umbriel-session-restore.service`
+- `~/.config/systemd/user/hl-hypr-session-track.service.d/override.conf`
