@@ -5,7 +5,7 @@ tags: [homelab, service, zomboid, zomboid-panel, gaming, checklist]
 # Project Zomboid — Season 2 Living Blueprint (Build 42 MP)
 
 > [!summary] Executive Summary
-> Deployed blueprint for **Season 2** of the **Project Zomboid Build 42.23.0 Multiplayer** server (`VaiMorreSim` / `pzserver`) on `kavure`, running inside **Zomboid Control Panel All-in-One (`v2026.12.4`)** with **164 Workshop items** (added `TooltipLib` `3694097672` + `Timber! - Working Chainsaw` `3810638546` / `batman_TimberChainsaw` on 2026-12-21), verified live and running (`0` Lua stack traces, RCON + Workshop PanelBridge `3809901056` online).
+> Deployed blueprint for **Season 2** of the **Project Zomboid Build 42.23.0 Multiplayer** server (`VaiMorreSim` / `pzserver`) on `kavure`, running inside **Zomboid Control Panel All-in-One (`v2026.12.4`)** with **165 Workshop items** (added `TooltipLib` `3694097672` + `Timber! - Working Chainsaw` `3810638546` / `batman_TimberChainsaw` on 2026-12-21, and `Become Desensitized [B42.19 Unofficial]` `3738669352` / `BecomeDesensitizedB42Unofficial` [`1000`–`3000` kills] on 2026-12-26), verified live and running (`0` Lua stack traces, RCON + Workshop PanelBridge `3809901056` online).
 
 ## 1. Infrastructure & Operations (ZCP All-in-One on `kavure`)
 
@@ -51,7 +51,7 @@ Comparison across the legacy `kavure` save, Christiano's `Apocalypse 5x.cfg` pre
 | **Sprinters (`SprinterPercentage`)** | `2%` | `0%` | **Deployed: `1%`** |
 | **Reading Speed (`MinutesPerPage`)** | `0.1` (~1m22s per 220p book on 90m day) | `0.2` (~2m45s per 220p book on 90m day) | **Deployed: `0.2`** |
 | **MP Sleep (`SleepAllowed` / `SleepNeeded`)** | `true` / `false` | (in `.ini`) | **Deployed:** `SleepAllowed=true`, `SleepNeeded=true`, `FastForwardMultiplier=5.0` + **True Sleep (`3781533687`)** |
-| **Day Length (`DayLength`)** | `7` (4 hours) | `4` (1h 30m — B42 default) | **Deployed: `4`** (1h 30m) |
+| **Day Length (`DayLength`)** | `7` (4 hours) | `4` (1h 30m — B42 default) | **Deployed: `4`** (1h 30m) · **Farming (`2026-12-26`):** `FarmingSpeedNew=3.0` (`PlantGrowingSeasons=true`) |
 | **Water & Power Shutoff** | Disabled (`9`) | `14` in-game days | **Deployed (Manual Hold, 2026-12-21):** `PauseEmpty=true`, `WaterShut=9`, `ElecShut=9`, `WaterShutModifier=3650`, `ElecShutModifier=3650` (10 in-game yrs = never auto-cuts; staged manual blackout runbook in [`living-hordes-scenario.md`](living-hordes-scenario.md)) |
 | **Hordes & Zombie Respawn** | Respawn off (`0`) | Respawn off (`0`) | **Deployed (Tuned 2026-12-22):** Respawn off (`0`) + **[B42] Living Hordes (`3691686404` / `ZombieMigration`)** + secret 30-year scenario [`living-hordes-scenario.md`](living-hordes-scenario.md) (`ScenarioVisible=false`); tuned to `ZombieDensity=85`, `ResidentEntry=0`, `ResidentFloorMoves=0`, `CategoryWeightCommercial=0.4` |
 | **Proximity Chat + Radio** | `VoiceMaxDistance=300` | (in `.ini`) | **Deployed:** `VoiceEnable=true`, `Voice3D=true`, **`VoiceMinDistance=20.0`**, **`VoiceMaxDistance=100.0`** |
