@@ -1,5 +1,6 @@
 ---
 tags: [mnemocine, homelab, docs, referencia]
+pending: [GB-854]
 ---
 
 # Umbriel Guide (`psicopompo`)
