@@ -1,5 +1,6 @@
 ---
 tags: [homelab, network, checklist, tutorial, guide]
+pending: [HB-171]
 ---
 
 # 📦 Relocation & Router Adaptation Operating Plan — Mnemocine
@@ -25,7 +26,7 @@ Register these static reservations (DHCP Reservation / Static Leases) in the rou
 
 | Host | Physical Interface | MAC Address | Required LAN IP | Critical LAN Role |
 |---|---|---|---|---|
-| **`kururu`** | `mlan0` (Wi-Fi) | `24:f5:aa:7c:e3:1e` | **`192.168.3.55`** | 24/7 battery-backed WoL sentinel (sends and receives WoL) |
+| **`kururu`** | `mlan0` (Wi-Fi) | `00:50:43:02:fe:01` | **`192.168.3.55`** | 24/7 battery-backed WoL sentinel (sends and receives WoL) |
 | **`kavure`** | `enp1s0` (Ethernet) | `d0:94:66:ad:f3:c4` | **`192.168.3.41`** | Swarm Leader, Home Assistant, Pi-hole, WoL peer |
 | **`psicopompo`** | `eno1` (Ethernet) | `d0:94:66:de:8b:58` | **`192.168.3.100`** | Workstation, central NFS NAS, GPU worker, WoL peer |
 | **`kuaray`** | `enp7s0` (Ethernet) | `a4:1f:72:fb:9a:36` | **`192.168.3.200`** | Standby mirror, *arr multimedia suite, P2P |
@@ -59,6 +60,10 @@ When the new internet is installed, the technician will leave a standard ISP Wi-
 3. Add the 4 entries from the **MAC Table in Section 2**.
 
 ### Step 4 — Wi-Fi Network Configuration (IoT Preservation & Password Strategy)
+
+> [!WARNING]
+> Checked 2026-12-28: do **not** isolate the Tuya lamps as written below without first changing how they are used. Home Assistant controls them over the LAN and the `kururu` power sentinel reads four silent lamps as a power cut ([`kururu-power-sentinel.md`](../services/kururu-power-sentinel.md)). Besides the four servers, reserve the lamps (`.36`–`.39`) and the `kuaray` Wi-Fi: full list in [`topology.md`](topology.md#gateway-configuration).
+
 1. **Instant Initial Preservation:**
    * Set the **SSID (Network Name)** to exactly the **same name** used in the previous house.
    * Set the **Password** to exactly the **same previous** WPA2/WPA3 password (even if it is simple).
@@ -132,6 +137,9 @@ When you acquire the final router to take full control of the edge:
 
 ### 4. VLAN Segmentation (Next Security Level)
 With your own router, you can segregate the physical network into zones:
+
+> [!WARNING]
+> Checked 2026-12-28: the IoT rule below (only `8123/tcp` to Kavure) would break local lamp control and the `kururu` mains witness. Also allow `kavure` and `kururu` to reach the lamps on TCP `6668`, keep the current Wi-Fi name and password on the IoT network so nothing is paired again, and update the lamp IPs wherever they are hard-coded if the subnet changes (HB-171).
 
 * **VLAN 10 (Homelab / Management):** `192.168.3.0/24` — Wired servers (`psicopompo`, `kavure`, `kuaray`). Full access.
 * **VLAN 20 (IoT / Smart Home):** `192.168.20.0/24` — Bulbs, Tuya plugs, sensors.

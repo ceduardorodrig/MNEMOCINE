@@ -58,7 +58,7 @@ Source of truth: `crates/kururu-wake` in KURURU-TAB3LITE-LINUX (build with `--ta
 
 | Node | Interface | Physical MAC | Tailscale IP | Operational Role |
 |---|---|---|---|---|
-| **kururu** | `mlan0` | `24:f5:aa:7c:e3:1e` | `100.127.188.45` | **Primary 24/7 Sender** (`kururu-wake`) — Wakes both hosts |
+| **kururu** | `mlan0` | `00:50:43:02:fe:01` | `100.127.188.45` | **Primary 24/7 Sender** (`kururu-wake`) — Wakes both hosts |
 | **psicopompo** | `eno1` | `d0:94:66:de:8b:58` | `100.82.51.112` | Redundant sender (wakes **kavure**) and wake target |
 | **kavure** | `enp1s0` | `d0:94:66:ad:f3:c4` | `100.124.146.77` | Redundant sender (wakes **psicopompo**) and wake target |
 

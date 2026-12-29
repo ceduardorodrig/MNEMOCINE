@@ -1,6 +1,6 @@
 ---
 tags: [homelab, network, tailscale, docker, storage, env]
-pending: []
+pending: [HB-168, HB-169, HB-170, HB-172]
 ---
 
 # Network Topology
@@ -99,6 +99,34 @@ Internet → ISP Router (192.168.3.1) ⇄ IT-BLUE LE-4203 Switch ⇄ { psicopomp
 - **Gateway authority:** `192.168.3.1` is the Huawei `WS7001-40` (WiFi AX2). Verified 2026-11-26: the TLS certificate on `192.168.3.1:443` returns `O=Huawei Technologies Co., Ltd, OU=MBB&HOME, CN=mediarouter.home` (the model name comes from the 2026-10-10 router debug export). This section is the single place that names the model.
 - **Spare, not in service:** MitraStar `DSL-100HN-T1-NV` (ADSL2+, Vivo, 2015). Per the 2026-11-12 evaluation (HB-123; not re-verified since): no OpenWrt/DD-WRT port, and root only through CVE-2017-16522 / CVE-2017-16523 on firmware `ES_113WJY0b16`. Use it at most as a bench unit for UART and flash work.
 - **Rule:** it must not join the flat `192.168.3.0/24` as an access point before VLAN 20 exists ([`move-plan.md`](move-plan.md)): `kururu` needs that broadcast domain for Wake-on-LAN (`hl-wol-relay`, `:9096`) and the Tuya bulbs already share it unsegmented.
+
+## Gateway configuration
+
+Read and changed in the router web panel on 2026-12-28 (firmware `2.0.0.322(SP1C947)`). The CPE is on loan from the ISP and is expected to be replaced by an owned Linux router.
+
+**Changed on 2026-12-28** (owner approved):
+
+- **WPS disabled** (it was on). The panel states this also disables the physical WPS button. Rollback: *More Functions > Wi-Fi Settings > WPS*. Extenders can still be set up by typing the SSID and password.
+- **Five DHCP reservations added** (*Network Settings > LAN > Static IP Address Binding List*; rollback: delete the row). After the change the four lamps answered on TCP `6668` and `kuaray` `enp7s0` still held `.200`.
+
+| Reserved IP | MAC | Device | Added |
+|---|---|---|---|
+| `192.168.3.36` | `50:8b:b9:f0:f3:45` | Tuya lamp (`light.fridge_lamp`) | 2026-12-28 |
+| `192.168.3.37` | `50:8b:b9:f1:0f:c8` | Tuya lamp (`light.door_lamp`) | 2026-12-28 |
+| `192.168.3.38` | `50:8b:b9:13:db:c3` | Tuya lamp (`light.sink_lamp`) | 2026-12-28 |
+| `192.168.3.39` | `50:8b:b9:13:e7:1f` | Tuya lamp (`light.desk_lamp`) | 2026-12-28 |
+| `192.168.3.200` | `a4:1f:72:fb:9a:36` | `kuaray` wired | 2026-12-28 |
+| `192.168.3.53` | `54:35:30:fe:e7:65` | `kuaray` Wi-Fi | before |
+| `192.168.3.55` | `00:50:43:02:fe:01` | `kururu` | before |
+| `192.168.3.100` | `d0:94:66:de:8b:58` | `psicopompo` | before |
+| `192.168.3.41` | `d0:94:66:ad:f3:c4` | `kavure` | before |
+| `192.168.3.240` | `3a:68:95:51:69:85` | TP-Link RE315 extender | 2026-12-28 |
+
+**Observed, unchanged** (2026-12-28): firewall on, WAN ping disabled, UPnP off, DMZ off, no port forwarding or triggering rules, no remote-management source IP, guest Wi-Fi off, IPv6 off, auto-update on (03:00–05:00), both bands WPA2-PSK, WAN address in CGNAT space (`100.64.0.0/10`), DHCP pool `.2`–`.254` with a 1-day lease (the [move plan](move-plan.md) asks for `.101`–`.199`). Each lamp has a 128 Kbps rate limit. The TP-Link RE315 extender was set up on 2026-12-28 and serves `Cratos_EXT` (2.4 GHz) and `Cratos_5G_EXT` (5 GHz); the router sees it at `192.168.3.240` (MAC `3a:68:95:51:69:85`, reserved 2026-12-28; the address the router sees is not the extender's label MAC, `3c:78:95:…`). When the reservation was saved the router suggested `.152` for the same MAC, which did not serve the web page: confirm after the next extender power cycle that it comes back on `.240` (HB-169). WPS still read off in the panel on 2026-12-28, although the `Cratos` and `Cratos_5G` beacons advertised the WPS capability; whether a WPS join is still accepted was not tested. Setup note: creating its login password failed with "Operation failed" from the main LAN; what worked was a factory reset, then a phone on the extender's own Wi-Fi opening `192.168.0.254` with mobile data off. The router offers no VLAN setting in its LAN, IPTV or Wi-Fi pages.
+
+**Decision (2026-12-28): the Wi-Fi name and password stay, and the lamps are not isolated on this router.** Home Assistant controls them over the LAN ([`home-assistant.md`](../services/home-assistant.md)) and the [`kururu` power sentinel](../services/kururu-power-sentinel.md) uses them as its mains witness: lamps on an isolated guest SSID would read as a power cut while the rest of the LAN answers. Revisit with the owned router. The owner accepted on 2026-12-28 the risk of keeping the current, simple Wi-Fi password until then.
+
+**Where the admin passwords live (decided 2026-12-28).** The router and extender admin passwords are logins a person types, so they belong in the owner's KeePass database, not in the [SOPS store](../guides/secrets-centralizados.md), which holds credentials that scripts and services read. Suggested entry names: `Mnemocine · Gateway WS7001 admin` and `Mnemocine · Extender RE315 admin`; whether the entries exist was not checked. Agents do not type either password: the owner signs in and the agent works in the open session.
 
 ## IP Address Allocation Table
 
