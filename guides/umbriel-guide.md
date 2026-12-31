@@ -1,6 +1,6 @@
 ---
 tags: [mnemocine, homelab, docs, referencia]
-pending: [GB-854]
+pending: [GB-854, HB-174]
 ---
 
 # Umbriel Guide (`psicopompo`)
@@ -102,6 +102,16 @@ Pointer acceleration disabled (`accel_profile = "flat"`), focus-follows-mouse en
 | `Super + S` or `Super + Ctrl + Space` | `scratchpad-toggle` | Toggle scratchpad |
 | `Super + Shift + Space` | `window-restore-from-scratchpad` | Restore window from scratchpad |
 
+## Audio-reactive Border
+
+The focused window's border uses the local preset `audio-theme` (`~/.config/umbriel/effects/border-audio-theme/`), selected by `[effects] border = "audio-theme"` and included from `config.toml`. Its shader (`effect.toml`, `shader.glsl`, 2026-12-30) maps the 64 audio spectrum bands around the frame perimeter, tints them from the theme palette (`umbriel_palette_at`), adds a bass pulse, and enables the border `light` halo (`spread = 72`, `intensity = 2.2`, `threshold = 0.8`). Without a feed it renders the plain border; in silence it stays dim.
+
+Umbriel does not capture audio. The feed comes from Noctalia with `[shell] umbriel_audio_provider_enabled = true` (Settings → Umbriel → Audio → Provide Audio to Umbriel; stored in `~/.local/state/noctalia/settings.toml`, verified 2026-12-30), or from any external `effect-audio` version 2 producer sending 64 bands over `$UMBRIEL_SOCKET` with a 100 ms heartbeat. No visualizer widget is required. A second producer receives `audio producer already connected`, which is the quick check that the feed is alive.
+
+The border effect draws only on the focused, decorated, non-fullscreen, non-urgent window (`border_unfocused = false`, kept intentionally); fullscreen games never show a border effect. `Mod+Shift+E` (`effect-border-cycle borders`) cycles the runtime override between `audio-theme` and `pulse`.
+
+Its colors follow the Noctalia theme, which rotates with the wallpaper, without recompiling the shader (verified 2026-12-30): `[theme] source = "wallpaper"` (`~/.config/noctalia/config.toml:71-74`), the builtin `umbriel` template enabled (`config.toml:77`, `~/.local/state/noctalia/settings.toml:1755`), and Noctalia rewrites `~/.config/umbriel/noctalia.toml` (`accent_primary`, `accent_secondary`, `warning`, `error`) on each wallpaper change; Umbriel reloads it (journal: wallpaper at 19:57:38, `config reloaded (sections: colors, window rules)` at 19:57:41, every 30 min). With `palette = true`, `umbriel_palette` is filled from `config().colors` each pass (Umbriel source `src/scene/effect_registry.cpp:640-651`), so `umbriel_palette_at(t)` tracks the new colors live; the base border (`umbriel_sample`) also follows the theme. The shader uses the four Umbriel color roles, not the full wallpaper palette, and its 2.4× saturation boost keeps low-saturation wallpapers visible but still muted.
+
 ## File Manager
 
 `luciole` (`cachyos-extra-v3`) replaces `nautilus` on `Super + E` (`"Mod+E" = { action = "spawn luciole", repeat = false }`), is registered as the `xdg-mime` default for `inode/directory` (`dev.noctalia.luciole.desktop`), and receives Noctalia palette updates via the builtin `luciole` template (`theme.templates.builtin_ids` in `~/.config/noctalia/export/merged-config.toml`).
@@ -112,13 +122,21 @@ Umbriel session state is tracked continuously by `umbriel-session-track.service`
 
 To prevent cross-compositor interference, `hl-hypr-session-track.service` carries a drop-in at `~/.config/systemd/user/hl-hypr-session-track.service.d/override.conf` setting `ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE`.
 
+**Known limits (measured 2026-12-29, fix installed 2026-12-30, HB-174).** The old tracker saved apps closing during a reboot as closed: the journal showed `wrote 4 entries`, then `wrote 1 entries`, within 0.6 s, and only that app was restored. The installed tracker holds any shrinking write for 10 s (`shrink_delay_secs`, 0 disables) and drops it if it is stopped first. Remaining limits: an app closed less than 10 s before a reboot comes back; closing every window keeps the previous set; scratchpad windows are never saved (by choice). Not yet confirmed with a real reboot. Recovery: an earlier `saved-session.json` from a btrfs snapshot under `/home/.snapshots/`, restored with `session-track --compositor umbriel --restore --out <copy>` (check with `--dry-run` first).
+
 ## Sources
 
 - `https://docs.noctalia.dev/umbriel/keybinds/`
 - `https://docs.noctalia.dev/umbriel/actions/`
 - `https://docs.noctalia.dev/umbriel/input/`
 - `https://docs.noctalia.dev/umbriel/pointer-and-focus/`
+- https://docs.noctalia.dev/umbriel/effects/
+- https://docs.noctalia.dev/umbriel/ipc/
+- https://docs.noctalia.dev/noctalia/v5.8.0/compositor-settings/umbriel/
+- https://docs.noctalia.dev/noctalia/v5.8.0/templates/official/umbriel/
 - `~/.config/umbriel/config.toml`
+- `~/.config/umbriel/effects/border-audio-theme/`
+- `~/.local/state/noctalia/settings.toml`
 - `~/.config/systemd/user/umbriel-session-track.service`
 - `~/.config/systemd/user/umbriel-session-restore.service`
 - `~/.config/systemd/user/hl-hypr-session-track.service.d/override.conf`

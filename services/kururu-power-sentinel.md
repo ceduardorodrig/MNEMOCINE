@@ -1,5 +1,6 @@
 ---
 tags: [homelab, service, kururu, wol, power, monitoring]
+pending: [HB-173, HB-176]
 ---
 
 # Kururu Power Sentinel
@@ -48,6 +49,8 @@ To prevent erratic grid fluctuations ("power flapping" and auto-reclosers) from 
 * If grid power blinks back for a few seconds, the debit counter does **not** instantly reset to zero. Instead, it **drains gradually** at twice the probe rate (`debit -= interval * 2`).
 * If power cuts again while residual debit exists, accumulation resumes from the remaining debit rather than starting from zero.
 * Once the cumulative debit reaches **180 seconds (3 minutes)**, the safe shutdown is triggered immediately.
+
+> **Debit defect (measured 2026-12-29, HB-173; fix deployed and rehearsed on the tablet 2026-12-30):** the debit added the probe interval (5 s) once per loop iteration, not the elapsed time. With the WAN down each iteration took about 10 s, so a real blackout had counted only 125/180 after about 5 minutes and no shutdown was sent. The deployed binary counts monotonic elapsed time (at most 30 s credited per loop).
 
 ### C. Physical Motion & Dock Baseline Discrimination (Physics-Based Immunity) — verified 2026-11-03
 To prevent false positives when unplugging Kururu for handheld use while preserving 100% detection for real blackouts:
@@ -156,6 +159,26 @@ within 60 s; the pid file is moved aside because the old binary has the zombie b
 ```sh
 ssh kururu 'cp -p /usr/local/bin/kururu-sentinel.bak-20261210 /usr/local/bin/kururu-sentinel.new && mv /usr/local/bin/kururu-sentinel.new /usr/local/bin/kururu-sentinel && kill $(cat /data/kururu-sentinel.pid) && mv /data/kururu-sentinel.pid /data/kururu-sentinel.pid.rollback'
 ```
+
+#### Rehearsing a blackout: `--dry-run-shutdown`
+
+With `--dry-run-shutdown` (or `KURURU_SHUTDOWN_DRY_RUN`) the daemon runs the real state machine but only logs `[DRY-RUN] Would POST` instead of sending shutdown requests. Wake-on-LAN is still sent after quarantine, and **nothing protects the homelab while the rehearsal runs**. Unplug the charger only after the command line shows the flag and the log says `SHUTDOWN DRY RUN IS ON`. `--lamps 127.0.0.1:1` makes the mains witness read dead.
+
+```sh
+ssh kururu 'kill $(cat /data/kururu-sentinel.pid); sleep 2; nohup /usr/local/bin/kururu-sentinel --dry-run-shutdown --lamps 127.0.0.1:1 >/dev/null 2>&1 &'
+ssh kururu 'tr "\0" " " < /proc/$(cat /data/kururu-sentinel.pid)/cmdline; echo; tail -n 15 /data/kururu-sentinel.log'
+ssh kururu 'kill $(cat /data/kururu-sentinel.pid)'   # end: the supervisor restarts the live daemon within 60 s
+```
+
+Deployed 2026-12-30 19:57: `sha256 33628912…`, previous binary kept as `/usr/local/bin/kururu-sentinel.bak-20261230` (`f4a69ae4…`). Rollback:
+
+```sh
+ssh kururu 'cd /usr/local/bin && cp -p kururu-sentinel.bak-20261230 kururu-sentinel.new && mv kururu-sentinel.new kururu-sentinel && kill $(cat /data/kururu-sentinel.pid)'
+```
+
+Measured 2026-12-30 with the charger unplugged: shutdown decided at debit 182/180, about three minutes after mains loss (`[DRY-RUN] Would POST` for both hosts, nothing sent); 180 s quarantine after replug; Wake-on-LAN sent and both hosts confirmed online. The first heartbeat back in `AcNormal` still showed `debit=151s`: the debit does not drain during `WaitingForPower` or quarantine, so a second cut right after a recovery shuts down much sooner (HB-176; checked 2026-12-30: `debit_after` runs only in `AcNormal` and `BlackoutPending`, and nothing in the code or this document says the leftover is intended).
+
+Since 2026-12-30 20:31 the supervisor in `kururu-wake` matches the sentinel process itself (program name, excluding `--assess` and `--test-alert`), not any command line that mentions it (HB-175, proven by a respawn 26 s after a kill with such a command open). Installed `kururu-wake` `sha256 0d9f5b68…`, previous one kept as `/usr/local/bin/kururu-wake.bak-20261230` (`0f72a55d…`). It has no boot-time supervisor: after replacing it, restart it by hand with `nohup /usr/local/bin/kururu-wake --daemon 9096 > /data/kururu-wol-daemon.log 2>&1 < /dev/null &`. This build also carries the HB-124 home-LAN gate; the tablet has no `WOL_HOME_GATEWAY_MAC`, so it refuses every `/power/shutdown`, which nothing sends to it.
 
 #### A dead daemon could not be restarted (fixed 2026-12-10)
 
