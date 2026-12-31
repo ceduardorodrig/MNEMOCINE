@@ -6,6 +6,8 @@ pending: [HB-159]
 
 # Hyprland + Noctalia Desktop Guide — CachyOS (psicopompo)
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](hyprland-removal-plan.md)). Hyprland details below are history.
+
 Operational and architectural manual for Hyprland paired with the Noctalia desktop shell on CachyOS.
 
 ## Core Concepts

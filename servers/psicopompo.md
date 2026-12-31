@@ -5,6 +5,8 @@ pending: [HB-121, HB-139, HB-152, GB-610, HB-161]
 
 # psicopompo
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](../guides/hyprland-removal-plan.md)). Hyprland details below are history.
+
 **Role:** Primary host — physical local workstation and build node  
 **Default Shell:** fish (`/bin/fish`) — zsh and bash also available  
 

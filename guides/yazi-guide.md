@@ -5,6 +5,8 @@ created: 2026-09-25
 
 # Yazi Operations Guide — Terminal File Manager (psicopompo)
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](hyprland-removal-plan.md)). Hyprland details below are history.
+
 This guide documents the usage, architecture, and keybindings of **Yazi** on CachyOS/Hyprland with Noctalia.
 
 > **Status (12/10/2026):** Yazi is currently **orphaned — no keybinding assigned**. The `Super + E` shortcut was reassigned to **Nautilus** (the default GUI file manager, floating centered). Yazi is still installed and its floating window rule is preserved; launch it via the Noctalia app launcher (`Super + Space` → type `yazi`). To give it a global shortcut again, add a bind in `~/.config/hypr/config/binds.lua`.

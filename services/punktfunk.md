@@ -5,6 +5,8 @@ pending: [HB-122]
 
 # Punktfunk
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](../guides/hyprland-removal-plan.md)). Hyprland details below are history.
+
 Low-latency remote gaming and desktop streaming suite — host daemon + native client applications.
 
 **Server:** psicopompo  

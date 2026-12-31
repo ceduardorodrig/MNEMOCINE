@@ -5,6 +5,8 @@ pending: []
 
 # Social-Media Autopilot (`SOCIAL-MEDIA-AUTOPILOT`)
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](../guides/hyprland-removal-plan.md)). Hyprland details below are history.
+
 **Role:** the autonomous social-media engine — harvest → triage → create → guardrail → publish →
 metrics → learn, plus a separate engagement stage (reply / like / follow at a human pace).
 **Runtime:** native systemd timers (`Type=oneshot`) — **not** a container.

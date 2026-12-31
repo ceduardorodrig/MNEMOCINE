@@ -5,6 +5,8 @@ pending: [GB-854, HB-174]
 
 # Umbriel Guide (`psicopompo`)
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](hyprland-removal-plan.md)). Hyprland details below are history.
+
 > [!summary]
 > Parallel **Umbriel** (`1.1.0-2.1`) session installed alongside **Hyprland** and **KDE** on `psicopompo`, sharing the **Noctalia** shell (`5.8.0`) and selectable from `noctalia-greeter`.
 

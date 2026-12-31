@@ -5,6 +5,8 @@ pending: [HB-111, GB-277]
 
 # psicopompo-gaming
 
+> **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](../guides/hyprland-removal-plan.md)). Hyprland details below are history.
+
 Operational and tuning documentation for Steam gaming on Linux on `psicopompo`.
 
 See also: [`servers/psicopompo.md`](psicopompo.md) · [`guides/hyprland-noctalia-guide.md`](../guides/hyprland-noctalia-guide.md)
