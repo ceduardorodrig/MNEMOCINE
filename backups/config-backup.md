@@ -7,6 +7,8 @@ pending: [HB-130, HB-133, HB-135, HB-136, GB-551, HB-153, GB-590, GB-605, GB-609
 
 > **2026-12-31:** Hyprland and the `hyprland-focused-booster` fork were removed from psicopompo; Umbriel is the desktop (see [hyprland-removal-plan](../guides/hyprland-removal-plan.md)). Hyprland details below are history.
 
+> **2026-12-31:** `.secret-baseline` of the mirror gained `psicopompo/homelab/mnemocine-ops-hb165/provisioning/tests/{configs-git-push-test.sh,inject-secrets-test.sh}` (reviewed: fake fixtures, approved by the owner); the push passed (`3039d721`). Remove both lines when the HB-165 worktree goes.
+
 > Central mirror of CONFIGURATIONS across all hosts on the NAS (psicopompo `/mnt/BACKUP/configs-homelab`).
 > Born from the CasaOS incident (08/08/2026): configurations for ~12 containers were lost without backups because **neither source code nor mirrors existed**.
 
